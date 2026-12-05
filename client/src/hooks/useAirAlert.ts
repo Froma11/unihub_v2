@@ -15,8 +15,14 @@ export interface AirAlertState {
   setSoundEnabled: (enabled: boolean) => void;
 }
 
-export function useAirAlert(regionName = 'м. Київ', enabled = true): AirAlertState {
+export function useAirAlert(
+  regionName = 'м. Київ',
+  districtName = '',
+  enabled = true
+): AirAlertState {
   const [isAlert, setIsAlert] = useState(false);
+  const [resolvedCityName, setResolvedCityName] = useState(regionName);
+  const [resolvedDistrictName, setResolvedDistrictName] = useState(districtName);
   const [activeDistricts, setActiveDistricts] = useState<string[]>([]);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [alertStartedAt, setAlertStartedAt] = useState<string | null>(null);
@@ -36,7 +42,8 @@ export function useAirAlert(regionName = 'м. Київ', enabled = true): AirAle
     if (!soundEnabled || !enabled) return;
     try {
       const AudioCtx =
-        window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       const osc = ctx.createOscillator();
@@ -59,10 +66,14 @@ export function useAirAlert(regionName = 'м. Київ', enabled = true): AirAle
     setIsLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/alerts?region=${encodeURIComponent(regionName)}`);
+      const params = new URLSearchParams({ region: regionName });
+      if (districtName) params.set('district', districtName);
+      const res = await fetch(`/api/alerts?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setIsAlert(Boolean(data?.isAlert));
+      setResolvedCityName(String(data?.cityName || districtName || regionName));
+      setResolvedDistrictName(String(data?.districtName ?? districtName ?? ''));
       setAlertStartedAt(data?.alertStartedAt || null);
       setActiveDistricts(Array.isArray(data?.activeDistricts) ? data.activeDistricts : []);
       setLastUpdated(new Date());
@@ -71,7 +82,7 @@ export function useAirAlert(regionName = 'м. Київ', enabled = true): AirAle
     } finally {
       setIsLoading(false);
     }
-  }, [regionName, enabled]);
+  }, [regionName, districtName, enabled]);
 
   useEffect(() => {
     if (!enabled) {
@@ -102,8 +113,8 @@ export function useAirAlert(regionName = 'м. Київ', enabled = true): AirAle
   return {
     isAlert,
     regionName,
-    cityName: regionName,
-    districtName: regionName,
+    cityName: resolvedCityName,
+    districtName: resolvedDistrictName,
     activeDistricts,
     lastUpdated,
     alertStartedAt,

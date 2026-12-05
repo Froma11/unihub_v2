@@ -7,7 +7,7 @@ vi.hoisted(() => {
 
 import { hashPassword, verifyPassword, generateInviteCode, slugifyGroupName } from '../src/auth/crypto.js';
 import { hasMinRole } from '../src/auth/rbac.js';
-import { parseUbillingAlertsPayload } from '../src/alerts.js';
+import { evaluateCachedRegionStatus, parseUbillingAlertsPayload } from '../src/alerts.js';
 
 describe('crypto helpers', () => {
   it('hashes and verifies password with scrypt', async () => {
@@ -52,10 +52,12 @@ describe('multi-region air alert parser', () => {
       },
     });
 
-    expect(map.get('м. Київ')?.isAlert).toBe(true);
     expect(map.get('м. Київ')?.isOblastAlert).toBe(true);
-    expect(map.get('Львівська область')?.isAlert).toBe(true);
+    expect(evaluateCachedRegionStatus(map.get('м. Київ'), 'м. Київ').isAlert).toBe(true);
+    expect(map.get('Львівська область')?.isOblastAlert).toBe(false);
     expect(map.get('Львівська область')?.activeDistricts).toEqual(['Львівський район']);
-    expect(map.get('Одеська область')?.isAlert).toBe(false);
+    expect(evaluateCachedRegionStatus(map.get('Львівська область'), 'Львівська область', 'Львівський район').isAlert).toBe(true);
+    expect(evaluateCachedRegionStatus(map.get('Львівська область'), 'Львівська область', 'Стрийський район').isAlert).toBe(false);
+    expect(evaluateCachedRegionStatus(map.get('Одеська область'), 'Одеська область').isAlert).toBe(false);
   });
 });

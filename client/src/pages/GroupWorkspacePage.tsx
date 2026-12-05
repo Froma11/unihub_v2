@@ -16,6 +16,7 @@ export const GroupWorkspacePage: React.FC = () => {
     refreshMe,
     logout,
     updateProfile,
+    trackPairClickStat,
     uploadAvatar,
     clearAvatar,
   } = useAuth();
@@ -33,17 +34,22 @@ export const GroupWorkspacePage: React.FC = () => {
     Boolean(groupData.group?.id && user?.id)
   );
 
-  // Sync user pair-click stats quietly
+  // Track unique pair clicks cleanly via atomic backend counter (15s anti-double-click guard per pair)
   useEffect(() => {
     if (!user) return;
-    let clicks = user.stats?.pairClicksCount || 0;
-    const onClick = () => {
-      clicks += 1;
-      void updateProfile({ stats: { ...user.stats, pairClicksCount: clicks } }).catch(() => {});
+    const recentClicks = new Map<string, number>();
+    const onClick = (ev: Event) => {
+      const customEv = ev as CustomEvent<{ id?: string }>;
+      const pairId = customEv.detail?.id || 'default';
+      const now = Date.now();
+      const last = recentClicks.get(pairId) || 0;
+      if (now - last < 15_000) return;
+      recentClicks.set(pairId, now);
+      void trackPairClickStat();
     };
     window.addEventListener('unihub_pair_click', onClick);
     return () => window.removeEventListener('unihub_pair_click', onClick);
-  }, [user, updateProfile]);
+  }, [user?.id, trackPairClickStat]);
 
   if (authLoading || groupData.isLoading) {
     return (
@@ -100,7 +106,10 @@ export const GroupWorkspacePage: React.FC = () => {
     onDeleteScheduleItem: (id) => groupData.deleteScheduleItem(id),
     onClearDaySchedule: (day) => groupData.clearDaySchedule(day),
     onImportSchedule: (items) => groupData.importSchedule(items),
-    onAddNote: (note) => groupData.addNote(note),
+    onAddNote: async (note) => {
+      await groupData.addNote(note);
+      await refreshMe();
+    },
     onUpdateNote: (note) => groupData.updateNote(note),
     onDeleteNote: (id) => groupData.deleteNote(id),
     onAddContact: (contact) => groupData.addContact(contact),

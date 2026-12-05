@@ -35,7 +35,10 @@ export const TodayTimeline: React.FC<TodayTimelineProps> = ({
   selectedElectiveId,
 }) => {
   const dayKey = getDayOfWeekKey(effectiveDate, saturdayConfig);
-  const targetDay = dayKey === 'sat' ? (saturdayMappedDay || 'wed') : dayKey;
+  const targetDay =
+    dayKey === 'sat'
+      ? (saturdayConfig?.mode === 'duplicate' ? (saturdayMappedDay || 'wed') : 'sat')
+      : dayKey;
   const currentDayMeta = DAYS.find(d => d.id === dayKey);
 
   const todayClasses = React.useMemo(() => {

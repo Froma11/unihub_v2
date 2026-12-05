@@ -15,33 +15,22 @@ import {
   Send,
   Globe,
 } from 'lucide-react';
-import { AuthUser, AvatarFrameType, GroupSummary } from '../types';
+import { AuthUser, GroupSummary } from '../types';
 import { PaintAvatarModal } from './PaintAvatarModal';
+import { UserAvatar } from './UserAvatar';
 import { compressImageFile } from '../utils/imageUtils';
 
 interface ProfileViewProps {
   user: AuthUser | null;
   group: GroupSummary;
   isDemo?: boolean;
-  onUpdateProfile: (updates: { nickname?: string; avatarFrame?: AvatarFrameType }) => Promise<void>;
+  onUpdateProfile: (updates: { nickname?: string }) => Promise<void>;
   onUploadAvatar: (imageDataUrl: string) => Promise<string>;
   onClearAvatar: () => Promise<void>;
   onUpdateMembership: (updates: { groupTitle?: string; selectedSubgroupId?: string | null }) => Promise<void>;
   onLogout: () => Promise<void>;
   onGoAuth?: () => void;
 }
-
-const FRAME_OPTIONS: { id: AvatarFrameType; label: string; ring: string }[] = [
-  { id: 'none', label: 'Без рамки', ring: 'border-slate-300 dark:border-slate-700' },
-  { id: 'neon', label: 'Неон', ring: 'border-emerald-400 ring-2 ring-emerald-400/40' },
-  { id: 'cyber', label: 'Кібер', ring: 'border-cyan-400 ring-2 ring-cyan-400/40' },
-  { id: 'cyberpunk', label: 'Панк', ring: 'border-fuchsia-500 ring-2 ring-fuchsia-500/40' },
-  { id: 'fire', label: 'Вогонь', ring: 'border-orange-500 ring-2 ring-orange-500/40' },
-  { id: 'gold', label: 'Золото', ring: 'border-amber-400 ring-2 ring-amber-400/40' },
-  { id: 'cosmic', label: 'Космос', ring: 'border-indigo-500 ring-2 ring-indigo-500/40' },
-  { id: 'electric', label: 'Іскра', ring: 'border-sky-400 ring-2 ring-sky-400/40' },
-  { id: 'matrix', label: 'Матриця', ring: 'border-lime-500 ring-2 ring-lime-500/40' },
-];
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
@@ -57,7 +46,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [nickname, setNickname] = useState(user?.nickname || '');
   const [groupTitle, setGroupTitle] = useState(group.groupTitle || '');
   const [selectedSubgroupId, setSelectedSubgroupId] = useState<string>(group.selectedSubgroupId || '');
-  const [avatarFrame, setAvatarFrame] = useState<AvatarFrameType>(user?.avatarFrame || 'none');
   const [isPaintOpen, setIsPaintOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
@@ -95,7 +83,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     try {
       await onUpdateProfile({
         nickname: nickname.trim() || user.nickname,
-        avatarFrame,
       });
       await onUpdateMembership({
         groupTitle: groupTitle.trim(),
@@ -143,7 +130,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const activeFrameClass = FRAME_OPTIONS.find((f) => f.id === avatarFrame)?.ring || FRAME_OPTIONS[0].ring;
   const subgroups = group.settings?.subgroups || [];
 
   return (
@@ -152,15 +138,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-card">
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
           <div className="relative group shrink-0">
-            <div
-              className={`w-28 h-28 rounded-3xl overflow-hidden bg-emerald-50 dark:bg-emerald-950/50 border-2 flex items-center justify-center text-3xl font-black text-brand-green ${activeFrameClass}`}
-            >
-              {user.avatarUrl ? (
-                <img src={user.avatarUrl} alt={user.nickname} className="w-full h-full object-cover" />
-              ) : (
-                <span>{user.nickname.slice(0, 2).toUpperCase()}</span>
-              )}
-            </div>
+            <UserAvatar
+              src={user.avatarUrl}
+              alt={user.nickname}
+              sizeClass="w-28 h-28"
+              roundedClass="rounded-3xl"
+              iconClass="w-12 h-12"
+            />
             <input
               ref={fileInputRef}
               type="file"
@@ -305,30 +289,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           </div>
         )}
 
-        {/* Frame Selector */}
-        <div>
-          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2">
-            Рамка аватару
-          </label>
-          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-            {FRAME_OPTIONS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                onClick={() => setAvatarFrame(f.id)}
-                className={`p-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
-                  avatarFrame === f.id
-                    ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
-                }`}
-              >
-                <Award className="w-3.5 h-3.5" />
-                <span>{f.label}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-
         {(savedMsg || errorMsg) && (
           <div
             className={`px-4 py-2.5 rounded-xl text-xs font-bold ${
@@ -358,7 +318,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
             <StickyNote className="w-4 h-4 text-amber-500" />
-            <span>Заміток</span>
+            <span>Створено заміток</span>
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
             {user.stats?.notesCreatedCount || 0}
@@ -367,7 +327,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
             <MousePointerClick className="w-4 h-4 text-emerald-500" />
-            <span>Переходів</span>
+            <span>Переходів на пари</span>
           </div>
           <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
             {user.stats?.pairClicksCount || 0}

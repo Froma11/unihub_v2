@@ -63,3 +63,39 @@ export function resolveSafeUploadPath(scope: string, filename: string): string |
   }
   return path.join(config.uploadDir, scope, filename);
 }
+
+export async function saveRemoteAvatar(remoteUrl: string | null | undefined): Promise<string | null> {
+  if (!remoteUrl || !/^https:\/\//i.test(remoteUrl)) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3500);
+    const res = await fetch(remoteUrl, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'UniHub-v2/1.0' },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return remoteUrl;
+
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    let ext = 'jpg';
+    if (ct.includes('png')) ext = 'png';
+    else if (ct.includes('webp')) ext = 'webp';
+    else if (!ct.includes('jpeg') && !ct.includes('jpg') && !ct.includes('image/')) {
+      return remoteUrl;
+    }
+
+    const arrayBuf = await res.arrayBuffer();
+    const buffer = Buffer.from(arrayBuf);
+    if (buffer.length === 0 || buffer.length > 1.5 * 1024 * 1024) {
+      return remoteUrl;
+    }
+
+    const dir = path.join(config.uploadDir, 'avatars');
+    await fs.mkdir(dir, { recursive: true });
+    const filename = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}.${ext}`;
+    await fs.writeFile(path.join(dir, filename), buffer);
+    return `/api/uploads/avatars/${filename}`;
+  } catch {
+    return remoteUrl;
+  }
+}

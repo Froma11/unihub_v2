@@ -28,10 +28,12 @@ export interface GroupSettings {
   anchorWeekType: 'num' | 'denom';
   saturdayConfig: {
     enabled: boolean;
+    mode?: 'own' | 'duplicate';
     overrideDay: 'auto' | 'off' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri';
   };
   discordUrl: string;
   alertRegion: string;
+  alertDistrict?: string;
   notesPolicy: 'all' | 'moderators';
   features: GroupFeatures;
   subgroups: GroupSubgroup[];
@@ -95,10 +97,12 @@ export function buildDefaultGroupSettings(
     anchorWeekType: 'denom',
     saturdayConfig: {
       enabled: false,
+      mode: 'own',
       overrideDay: 'auto',
     },
     discordUrl: '',
     alertRegion: 'м. Київ',
+    alertDistrict: '',
     notesPolicy: 'all',
     features: {
       teachers: institutionType !== 'school',

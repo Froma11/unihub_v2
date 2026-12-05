@@ -45,6 +45,7 @@ export const WorkspacesPage: React.FC = () => {
   const [bellsPreset, setBellsPreset] = useState<'university' | 'college'>('university');
   const [parityEnabled, setParityEnabled] = useState(true);
   const [alertRegion, setAlertRegion] = useState('Дніпропетровська область');
+  const [alertDistrict, setAlertDistrict] = useState('');
   const [features, setFeatures] = useState({
     notes: true,
     teachers: true,
@@ -52,6 +53,7 @@ export const WorkspacesPage: React.FC = () => {
     airAlerts: true,
   });
   const [regions, setRegions] = useState<string[]>(FALLBACK_REGIONS);
+  const [districtsByRegion, setDistrictsByRegion] = useState<Record<string, Array<{ id: string; label: string }>>>({});
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
 
@@ -62,10 +64,16 @@ export const WorkspacesPage: React.FC = () => {
   }, [isLoading, user, navigate]);
 
   useEffect(() => {
-    apiRequest<{ regions: string[] }>('/api/alerts/regions')
+    apiRequest<{
+      regions: string[];
+      districtsByRegion?: Record<string, Array<{ id: string; label: string }>>;
+    }>('/api/alerts/regions')
       .then((res) => {
         if (Array.isArray(res.regions) && res.regions.length > 0) {
           setRegions(res.regions);
+        }
+        if (res.districtsByRegion) {
+          setDistrictsByRegion(res.districtsByRegion);
         }
       })
       .catch(() => {});
@@ -118,6 +126,7 @@ export const WorkspacesPage: React.FC = () => {
           bellsPreset,
           parityEnabled,
           alertRegion,
+          alertDistrict,
           features,
         }),
       });
@@ -289,10 +298,13 @@ export const WorkspacesPage: React.FC = () => {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold uppercase mb-1">Регіон тривог</label>
+                  <label className="block text-xs font-bold uppercase mb-1">Область тривог</label>
                   <select
                     value={alertRegion}
-                    onChange={(e) => setAlertRegion(e.target.value)}
+                    onChange={(e) => {
+                      setAlertRegion(e.target.value);
+                      setAlertDistrict('');
+                    }}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold"
                   >
                     {regions.map((r) => (
@@ -302,6 +314,24 @@ export const WorkspacesPage: React.FC = () => {
                     ))}
                   </select>
                 </div>
+
+                {districtsByRegion[alertRegion] && districtsByRegion[alertRegion].length > 0 && (
+                  <div className="sm:col-span-2">
+                    <label className="block text-xs font-bold uppercase mb-1">Місто / Район (точна тривога)</label>
+                    <select
+                      value={alertDistrict}
+                      onChange={(e) => setAlertDistrict(e.target.value)}
+                      className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold"
+                    >
+                      <option value="">Уся область</option>
+                      {districtsByRegion[alertRegion].map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 <label className="sm:col-span-2 flex items-center justify-between p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 cursor-pointer">
                   <div>

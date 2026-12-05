@@ -14,6 +14,7 @@ interface AuthContextValue {
   loginTelegramWidget: (payload: Record<string, unknown>, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
   logout: () => Promise<void>;
   updateProfile: (updates: { nickname?: string; avatarFrame?: string; stats?: Record<string, unknown> }) => Promise<void>;
+  trackPairClickStat: () => Promise<void>;
   uploadAvatar: (imageDataUrl: string) => Promise<string>;
   clearAvatar: () => Promise<void>;
 }
@@ -144,6 +145,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     []
   );
 
+  const trackPairClickStat = useCallback(async () => {
+    try {
+      const res = await apiRequest<{ stats: Record<string, unknown> }>('/api/auth/me/track-click', {
+        method: 'POST',
+      });
+      setUser((prev) => (prev ? { ...prev, stats: res.stats } : prev));
+    } catch {}
+  }, []);
+
   const uploadAvatar = useCallback(async (imageDataUrl: string) => {
     const res = await apiRequest<{ avatarUrl: string }>('/api/auth/me/avatar', {
       method: 'POST',
@@ -174,6 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginTelegramWidget,
         logout,
         updateProfile,
+        trackPairClickStat,
         uploadAvatar,
         clearAvatar,
       }}

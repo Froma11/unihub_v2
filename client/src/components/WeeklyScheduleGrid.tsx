@@ -163,7 +163,9 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                 <span className="hidden sm:inline">Субота:</span>
                 <span>
                   {saturdayConfig?.enabled
-                    ? (saturdayMappedDay ? getMappedDayUkrainianLabel(saturdayMappedDay) : 'Увімкнено')
+                    ? (saturdayConfig?.mode === 'duplicate'
+                        ? (saturdayMappedDay ? getMappedDayUkrainianLabel(saturdayMappedDay) : 'Увімкнено')
+                        : 'Власний графік')
                     : 'Вимкнено'}
                 </span>
               </button>
@@ -357,7 +359,11 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
             <div className="flex items-center gap-2">
               <Calendar className="w-4 h-4 text-amber-500 shrink-0" />
               <span>
-                Субота працює за розкладом: <strong>{getMappedDayUkrainianLabel(saturdayMappedDay)}</strong>. Пари дублюються автоматично!
+                {saturdayConfig?.mode === 'duplicate' ? (
+                  <>Субота працює за розкладом: <strong>{getMappedDayUkrainianLabel(saturdayMappedDay)}</strong>. Пари дублюються автоматично!</>
+                ) : (
+                  <>Субота працює за <strong>власним фіксованим розкладом</strong>.</>
+                )}
               </span>
             </div>
             {onOpenSaturdayModal && (
@@ -402,7 +408,10 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
 
         {/* Clear Day banner in Mobile Edit Mode */}
         {canEditSchedule && isEditMode && onClearDay && (() => {
-          const targetDay = selectedMobileDay === 'sat' ? (saturdayMappedDay || 'wed') : selectedMobileDay;
+          const targetDay =
+            selectedMobileDay === 'sat' && saturdayConfig?.mode === 'duplicate'
+              ? saturdayMappedDay || 'wed'
+              : selectedMobileDay;
           const dayPairsCount = schedule.filter(item => item.day === targetDay).length;
           if (dayPairsCount === 0) return null;
           const targetDayName = DAYS.find(d => d.id === targetDay)?.name || targetDay;
@@ -427,7 +436,10 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
         })()}
 
         {(() => {
-          const targetDay = selectedMobileDay === 'sat' ? (saturdayMappedDay || 'wed') : selectedMobileDay;
+          const targetDay =
+            selectedMobileDay === 'sat' && saturdayConfig?.mode === 'duplicate'
+              ? saturdayMappedDay || 'wed'
+              : selectedMobileDay;
           const daySlots = getTimeSlotsForDay(targetDay, slots, dayTimeSlots);
 
           return daySlots.map((slot) => {
@@ -559,7 +571,7 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                     <span className={`text-[9px] uppercase font-black px-1.5 py-0.5 rounded-md ${
                       isToday ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
                     }`}>
-                      60 хв
+                      Свій час
                     </span>
                   )}
                   {isToday && (
@@ -593,7 +605,10 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                   </div>
                 )}
                 {canEditSchedule && isEditMode && onClearDay && (() => {
-                  const targetDay = day.id === 'sat' ? (saturdayMappedDay || 'wed') : day.id;
+                  const targetDay =
+                    day.id === 'sat' && saturdayConfig?.mode === 'duplicate'
+                      ? saturdayMappedDay || 'wed'
+                      : day.id;
                   const dayPairsCount = schedule.filter(item => item.day === targetDay).length;
                   if (dayPairsCount === 0) return null;
                   return (
@@ -661,7 +676,10 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
 
                 {/* 2. Days Cells for this slot */}
                 {activeDays.map((day) => {
-                  const targetDay = day.id === 'sat' ? (saturdayMappedDay || 'wed') : day.id;
+                  const targetDay =
+                    day.id === 'sat' && saturdayConfig?.mode === 'duplicate'
+                      ? saturdayMappedDay || 'wed'
+                      : day.id;
                   const daySlots = getTimeSlotsForDay(targetDay, slots, dayTimeSlots);
                   const effectiveSlot = daySlots.find(s => s.id === slot.id) || slot;
                   const slotItems = filteredSchedule.filter(

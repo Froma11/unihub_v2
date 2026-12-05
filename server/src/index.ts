@@ -6,6 +6,7 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { config } from './config.js';
 import { pool, query } from './db.js';
+import { realtimeHub } from './sse.js';
 import { startAlertsPolling } from './alerts.js';
 import { authRoutes } from './routes/auth.js';
 import { groupRoutes } from './routes/groups.js';
@@ -71,6 +72,10 @@ async function bootstrap() {
   const shutdown = async () => {
     clearInterval(alertsTimer);
     clearInterval(sessionCleanupTimer);
+    realtimeHub.closeAll();
+    if (typeof app.server.closeAllConnections === 'function') {
+      app.server.closeAllConnections();
+    }
     await app.close();
     await pool.end();
     process.exit(0);

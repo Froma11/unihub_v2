@@ -55,6 +55,17 @@ class GroupRealtimeHub {
     }
   }
 
+  closeAll(): void {
+    for (const set of this.subscribers.values()) {
+      for (const res of set) {
+        try {
+          if (!res.writableEnded) res.end();
+        } catch {}
+      }
+    }
+    this.subscribers.clear();
+  }
+
   getActivePeers(groupId: string): OnlinePeer[] {
     const map = this.presence.get(groupId);
     if (!map) return [];

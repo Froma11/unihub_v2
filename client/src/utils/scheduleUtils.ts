@@ -31,6 +31,7 @@ export function getMappedDayUkrainianLabel(day: DayOfWeek | null | undefined): s
     case 'wed': return 'за Середу';
     case 'thu': return 'за Четвер';
     case 'fri': return 'за П\'ятницю';
+    case 'sat': return 'Власний розклад';
     default: return 'Вихідний';
   }
 }
@@ -138,7 +139,7 @@ export function formatUkrainianDate(
   ];
 
   let dayName = days[date.getDay()];
-  if (date.getDay() === 6 && saturdayMappedDay) {
+  if (date.getDay() === 6 && saturdayMappedDay && saturdayMappedDay !== 'sat') {
     dayName = `Субота (${getMappedDayUkrainianLabel(saturdayMappedDay)})`;
   }
   const formattedDate = `${date.getDate()} ${months[date.getMonth()]}`;
@@ -146,6 +147,17 @@ export function formatUkrainianDate(
   const minutes = String(date.getMinutes()).padStart(2, '0');
 
   return { dayName, formattedDate, timeString: `${hours}:${minutes}` };
+}
+
+export function resolveEffectiveSaturdayDay(
+  saturdayConfig?: SaturdayConfig,
+  targetDate: Date = new Date()
+): DayOfWeek | null {
+  if (!saturdayConfig?.enabled) return null;
+  if ((saturdayConfig.mode || 'own') === 'own') {
+    return 'sat';
+  }
+  return getSaturdayMappedDay(targetDate, saturdayConfig.overrideDay);
 }
 
 export function getDaySchedule(
@@ -156,7 +168,7 @@ export function getDaySchedule(
   isParityEnabled = true,
   selectedSubgroupId?: string | null
 ): SubjectItem[] {
-  const effectiveDay = day === 'sat' ? saturdayMappedDay || 'wed' : day;
+  const effectiveDay = day === 'sat' ? saturdayMappedDay || 'sat' : day;
 
   return schedule
     .filter((item) => {
@@ -193,7 +205,7 @@ export function getActiveClassInfo(
   }
 
   const saturdayMappedDay =
-    dayKey === 'sat' ? getSaturdayMappedDay(currentDate, saturdayConfig?.overrideDay) : null;
+    dayKey === 'sat' ? resolveEffectiveSaturdayDay(saturdayConfig, currentDate) : null;
 
   if (dayKey === 'sat' && !saturdayMappedDay) {
     return {

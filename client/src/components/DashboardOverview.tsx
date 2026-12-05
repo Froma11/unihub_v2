@@ -92,7 +92,10 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   showMarketplace = true,
 }) => {
   const currentDayKey = getDayOfWeekKey(effectiveDate, saturdayConfig);
-  const targetDay = currentDayKey === 'sat' ? (saturdayMappedDay || 'wed') : currentDayKey;
+  const targetDay =
+    currentDayKey === 'sat'
+      ? (saturdayConfig?.mode === 'duplicate' ? (saturdayMappedDay || 'wed') : 'sat')
+      : currentDayKey;
   const slots = timeSlots || TIME_SLOTS;
 
   const [selectedMarketplaceItem, setSelectedMarketplaceItem] = useState<MarketplaceItem | null>(null);

@@ -51,7 +51,7 @@ import {
   calculateCurrentWeekType,
   getActiveClassInfo,
   getDayOfWeekKey,
-  getSaturdayMappedDay,
+  resolveEffectiveSaturdayDay,
 } from '../utils/scheduleUtils';
 import { extractDisciplinesFromSchedule } from '../hooks/useGroupData';
 
@@ -179,6 +179,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const isParityEnabled = group.settings.parityEnabled !== false;
   const saturdayConfig: SaturdayConfig = group.settings.saturdayConfig || {
     enabled: false,
+    mode: 'own',
     overrideDay: 'auto',
   };
 
@@ -200,7 +201,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const currentDayKey = getDayOfWeekKey(localDate, saturdayConfig);
   const saturdayMappedDay =
     currentDayKey === 'sat'
-      ? getSaturdayMappedDay(localDate, saturdayConfig.overrideDay)
+      ? resolveEffectiveSaturdayDay(saturdayConfig, localDate)
       : null;
 
   const activeTimeSlots = useMemo(() => {
@@ -232,6 +233,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   // Air Alerts + Class Notifications
   const alertState = useAirAlert(
     group.settings.alertRegion || 'Дніпропетровська область',
+    group.settings.alertDistrict || '',
     features.airAlerts !== false
   );
 

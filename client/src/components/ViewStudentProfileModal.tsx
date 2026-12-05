@@ -2,6 +2,7 @@ import React from 'react';
 import { X, GraduationCap, ShieldCheck, Briefcase, ExternalLink } from 'lucide-react';
 import { OnlinePeer } from '../types';
 import { BottomSheetModal } from './BottomSheetModal';
+import { UserAvatar } from './UserAvatar';
 
 interface ViewStudentProfileModalProps {
   isOpen: boolean;
@@ -45,13 +46,7 @@ export const ViewStudentProfileModal: React.FC<ViewStudentProfileModalProps> = (
 
       <div className="p-6 space-y-5">
         <div className="flex items-center gap-4">
-          {student.avatarUrl ? (
-            <img src={student.avatarUrl} alt={student.nickname} className="w-16 h-16 rounded-2xl object-cover ring-2 ring-emerald-500/30" />
-          ) : (
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-brand-green to-emerald-600 text-white font-black text-xl flex items-center justify-center">
-              {student.nickname.slice(0, 2).toUpperCase()}
-            </div>
-          )}
+          <UserAvatar src={student.avatarUrl} alt={student.nickname} sizeClass="w-16 h-16" roundedClass="rounded-2xl" iconClass="w-8 h-8" />
           <div>
             <h4 className="text-xl font-black text-slate-900 dark:text-white">{student.nickname}</h4>
             <div className="flex flex-wrap items-center gap-2 mt-1">

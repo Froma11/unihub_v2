@@ -5,6 +5,7 @@ export type InstitutionType = 'university' | 'college' | 'school' | 'custom';
 
 export interface SaturdayConfig {
   enabled: boolean;
+  mode?: 'own' | 'duplicate';
   overrideDay?: DayOfWeek | 'auto' | 'off';
 }
 
@@ -250,6 +251,7 @@ export interface GroupSettings {
   saturdayConfig: SaturdayConfig;
   discordUrl: string;
   alertRegion: string;
+  alertDistrict?: string;
   notesPolicy: 'all' | 'moderators';
   features: GroupFeatures;
   subgroups: GroupSubgroup[];

@@ -1,6 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { withGroupTx } from '../db.js';
+import { withGroupTx, query } from '../db.js';
 import { hasMinRole, requireGroupRole } from '../auth/rbac.js';
 import { realtimeHub } from '../sse.js';
 import { deleteUploadedUrl, saveBase64Image } from '../uploads.js';
@@ -127,6 +127,15 @@ export async function notesRoutes(app: FastifyInstance) {
       );
     });
 
+    // Atomically increment notesCreatedCount ONLY when a new note is created (never on PATCH edit)
+    await query(
+      `UPDATE users
+       SET stats = jsonb_set(COALESCE(stats, '{}'::jsonb), '{notesCreatedCount}', to_jsonb(COALESCE((stats->>'notesCreatedCount')::int, 0) + 1)),
+           updated_at = now()
+       WHERE id = $1`,
+      [ctx.user.id]
+    ).catch(() => {});
+
     const data = await fetchNotesAndContacts(ctx.group.id);
     realtimeHub.broadcast(ctx.group.id, 'notes', data);
     return reply.code(201).send(data);
@@ -252,6 +261,15 @@ export async function notesRoutes(app: FastifyInstance) {
         ]
       );
     });
+
+    // Atomically increment notesCreatedCount ONLY when a new note is created (never on PATCH edit)
+    await query(
+      `UPDATE users
+       SET stats = jsonb_set(COALESCE(stats, '{}'::jsonb), '{notesCreatedCount}', to_jsonb(COALESCE((stats->>'notesCreatedCount')::int, 0) + 1)),
+           updated_at = now()
+       WHERE id = $1`,
+      [ctx.user.id]
+    ).catch(() => {});
 
     const data = await fetchNotesAndContacts(ctx.group.id);
     realtimeHub.broadcast(ctx.group.id, 'notes', data);

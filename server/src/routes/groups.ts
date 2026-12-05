@@ -11,6 +11,7 @@ const CreateGroupSchema = z.object({
   institutionType: z.enum(['university', 'college', 'school', 'custom']).default('university'),
   description: z.string().trim().max(300).optional(),
   alertRegion: z.string().trim().max(80).optional(),
+  alertDistrict: z.string().trim().max(120).optional(),
   parityEnabled: z.boolean().optional(),
   features: z
     .object({
@@ -101,6 +102,7 @@ export async function groupRoutes(app: FastifyInstance) {
     const baseSlug = slugifyGroupName(parsed.data.name);
     const settings = buildDefaultGroupSettings(parsed.data.institutionType, {
       ...(parsed.data.alertRegion ? { alertRegion: parsed.data.alertRegion } : {}),
+      ...(parsed.data.alertDistrict !== undefined ? { alertDistrict: parsed.data.alertDistrict } : {}),
       ...(parsed.data.parityEnabled !== undefined ? { parityEnabled: parsed.data.parityEnabled } : {}),
       ...(parsed.data.features ? { features: parsed.data.features as GroupSettings['features'] } : {}),
     });

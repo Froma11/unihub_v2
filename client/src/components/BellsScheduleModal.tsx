@@ -1,26 +1,27 @@
-import React, { useState } from 'react';
-import { 
-  Clock, 
-  X, 
-  Plus, 
-  Trash2, 
-  Save, 
-  School, 
+import React, { useState, useEffect } from 'react';
+import {
+  Clock,
+  X,
+  Plus,
+  Trash2,
+  Save,
+  School,
   GraduationCap,
   Calendar,
   Zap,
-  Info
+  Info,
+  Copy,
 } from 'lucide-react';
-import { TimeSlot, DayTimeSlots } from '../types';
-import { 
-  createTimeSlot, 
-  calculateDuration, 
-  formatDuration, 
-  calculateEndFromDuration, 
-  DEFAULT_COLLEGE_TIME_SLOTS, 
+import { TimeSlot, DayTimeSlots, DayOfWeek } from '../types';
+import {
+  createTimeSlot,
+  calculateDuration,
+  formatDuration,
+  calculateEndFromDuration,
+  DEFAULT_COLLEGE_TIME_SLOTS,
   DEFAULT_UNIVERSITY_TIME_SLOTS,
   DEFAULT_COLLEGE_FRIDAY_TIME_SLOTS,
-  shrinkSlotsToDuration
+  shrinkSlotsToDuration,
 } from '../utils/timeSlotUtils';
 import { TimeStepPicker } from './TimeStepPicker';
 import { BottomSheetModal } from './BottomSheetModal';
@@ -33,6 +34,21 @@ interface BellsScheduleModalProps {
   onSaveTimeSlots: (newSlots: TimeSlot[], newDaySlots?: DayTimeSlots) => void;
 }
 
+type BellTab = 'main' | DayOfWeek;
+
+const DAY_TABS: { id: DayOfWeek; short: string; full: string }[] = [
+  { id: 'mon', short: 'Пн', full: 'Понеділок' },
+  { id: 'tue', short: 'Вт', full: 'Вівторок' },
+  { id: 'wed', short: 'Ср', full: 'Середа' },
+  { id: 'thu', short: 'Чт', full: 'Четвер' },
+  { id: 'fri', short: 'Пт', full: "П'ятниця" },
+  { id: 'sat', short: 'Сб', full: 'Субота' },
+];
+
+function cloneSlots(list: TimeSlot[]): TimeSlot[] {
+  return list.map((s) => ({ ...s }));
+}
+
 export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
   isOpen,
   onClose,
@@ -40,43 +56,64 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
   dayTimeSlots,
   onSaveTimeSlots,
 }) => {
-  const [activeTab, setActiveTab] = useState<'main' | 'fri'>('main');
+  const [activeTab, setActiveTab] = useState<BellTab>('main');
+  const [mainSlots, setMainSlots] = useState<TimeSlot[]>(() =>
+    timeSlots && timeSlots.length > 0 ? cloneSlots(timeSlots) : cloneSlots(DEFAULT_UNIVERSITY_TIME_SLOTS)
+  );
+  const [customDays, setCustomDays] = useState<Partial<Record<DayOfWeek, TimeSlot[]>>>({});
 
-  // Main slots state (Mon - Thu)
-  const [mainSlots, setMainSlots] = useState<TimeSlot[]>(() => {
-    return timeSlots && timeSlots.length > 0 ? timeSlots : DEFAULT_COLLEGE_TIME_SLOTS;
-  });
-
-  // Friday slots state
-  const [isFridayCustomEnabled, setIsFridayCustomEnabled] = useState<boolean>(() => {
-    return Boolean(dayTimeSlots?.fri && dayTimeSlots.fri.length > 0);
-  });
-
-  const [fridaySlots, setFridaySlots] = useState<TimeSlot[]>(() => {
-    if (dayTimeSlots?.fri && dayTimeSlots.fri.length > 0) {
-      return dayTimeSlots.fri;
+  useEffect(() => {
+    if (!isOpen) return;
+    setMainSlots(
+      timeSlots && timeSlots.length > 0
+        ? cloneSlots(timeSlots)
+        : cloneSlots(DEFAULT_UNIVERSITY_TIME_SLOTS)
+    );
+    const nextCustom: Partial<Record<DayOfWeek, TimeSlot[]>> = {};
+    for (const d of DAY_TABS) {
+      const list = dayTimeSlots?.[d.id];
+      if (Array.isArray(list) && list.length > 0) {
+        nextCustom[d.id] = cloneSlots(list);
+      }
     }
-    return DEFAULT_COLLEGE_FRIDAY_TIME_SLOTS;
-  });
-
-  // Re-sync whenever modal opens
-  React.useEffect(() => {
-    if (isOpen) {
-      setMainSlots(timeSlots && timeSlots.length > 0 ? timeSlots : DEFAULT_COLLEGE_TIME_SLOTS);
-      const hasFri = Boolean(dayTimeSlots?.fri && dayTimeSlots.fri.length > 0);
-      setIsFridayCustomEnabled(hasFri);
-      setFridaySlots(hasFri && dayTimeSlots?.fri ? dayTimeSlots.fri : DEFAULT_COLLEGE_FRIDAY_TIME_SLOTS);
-    }
+    setCustomDays(nextCustom);
   }, [isOpen, timeSlots, dayTimeSlots]);
 
   if (!isOpen) return null;
 
-  // Active slots depending on selected tab
-  const currentSlots = activeTab === 'main' ? mainSlots : fridaySlots;
-  const setCurrentSlots = activeTab === 'main' ? setMainSlots : setFridaySlots;
+  const isDayTab = activeTab !== 'main';
+  const isDayCustomEnabled = isDayTab && Boolean(customDays[activeTab]);
+  const currentSlots: TimeSlot[] =
+    activeTab === 'main' ? mainSlots : customDays[activeTab] || mainSlots;
+
+  const updateCurrentSlots = (updater: (prev: TimeSlot[]) => TimeSlot[]) => {
+    if (activeTab === 'main') {
+      setMainSlots((prev) => updater(prev));
+    } else {
+      setCustomDays((prev) => {
+        const base = prev[activeTab] || cloneSlots(mainSlots);
+        return { ...prev, [activeTab]: updater(base) };
+      });
+    }
+  };
+
+  const toggleCustomDay = (day: DayOfWeek, enabled: boolean) => {
+    setCustomDays((prev) => {
+      const next = { ...prev };
+      if (enabled) {
+        next[day] =
+          day === 'fri' && (!prev[day] || prev[day]!.length === 0)
+            ? cloneSlots(mainSlots)
+            : cloneSlots(prev[day] || mainSlots);
+      } else {
+        delete next[day];
+      }
+      return next;
+    });
+  };
 
   const handleUpdateSlot = (id: number, updates: Partial<TimeSlot>) => {
-    setCurrentSlots((prev) =>
+    updateCurrentSlots((prev) =>
       prev.map((s) => {
         if (s.id !== id) return s;
         const next = { ...s, ...updates };
@@ -86,7 +123,7 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
   };
 
   const handleSetDuration = (id: number, durationMinutes: number) => {
-    setCurrentSlots((prev) =>
+    updateCurrentSlots((prev) =>
       prev.map((s) => {
         if (s.id !== id) return s;
         const newEnd = calculateEndFromDuration(s.start, durationMinutes);
@@ -109,7 +146,7 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
 
     const suggestedEnd = calculateEndFromDuration(suggestedStart, suggestedDuration);
     const newSlot = createTimeSlot(nextId, `${nextId} пара`, suggestedStart, suggestedEnd);
-    setCurrentSlots((prev) => [...prev, newSlot]);
+    updateCurrentSlots((prev) => [...prev, newSlot]);
   };
 
   const handleDeleteSlot = (id: number) => {
@@ -117,30 +154,37 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
       alert('Повинна бути щонайменше одна пара');
       return;
     }
-    setCurrentSlots((prev) => prev.filter((s) => s.id !== id));
+    updateCurrentSlots((prev) => prev.filter((s) => s.id !== id));
   };
 
   const handleApplyPreset = (preset: TimeSlot[]) => {
-    setCurrentSlots(preset);
+    if (activeTab !== 'main' && !customDays[activeTab]) {
+      toggleCustomDay(activeTab, true);
+    }
+    updateCurrentSlots(() => cloneSlots(preset));
   };
 
-  const handleMakeAll60Min = () => {
-    const updated = shrinkSlotsToDuration(currentSlots, 60);
-    setCurrentSlots(updated);
+  const handleMakeAllDuration = (mins: number) => {
+    if (activeTab !== 'main' && !customDays[activeTab]) {
+      toggleCustomDay(activeTab, true);
+    }
+    updateCurrentSlots((prev) => shrinkSlotsToDuration(prev, mins));
   };
 
   const handleSave = () => {
     const sortedMain = [...mainSlots].sort((a, b) => a.startMinutes - b.startMinutes);
-    const sortedFriday = [...fridaySlots].sort((a, b) => a.startMinutes - b.startMinutes);
-
-    const newDaySlots: DayTimeSlots = {
-      ...(dayTimeSlots || {}),
-      fri: isFridayCustomEnabled ? sortedFriday : undefined,
-    };
-
-    onSaveTimeSlots(sortedMain, newDaySlots);
+    const cleanedDaySlots: DayTimeSlots = {};
+    for (const d of DAY_TABS) {
+      const list = customDays[d.id];
+      if (list && list.length > 0) {
+        cleanedDaySlots[d.id] = [...list].sort((a, b) => a.startMinutes - b.startMinutes);
+      }
+    }
+    onSaveTimeSlots(sortedMain, cleanedDaySlots);
     onClose();
   };
+
+  const activeDayMeta = DAY_TABS.find((d) => d.id === activeTab);
 
   return (
     <BottomSheetModal
@@ -151,290 +195,301 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
       ariaLabel="Розклад дзвінків"
     >
       {/* Header */}
-      <div data-sheet-header="true" className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
-              <Clock className="w-5 h-5" />
-            </div>
-            <div>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
-                Розклад дзвінків (Час пар)
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Налаштуйте час дзвінків окремо для звичайних днів та п'ятниці
-              </p>
-            </div>
+      <div
+        data-sheet-header="true"
+        className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0"
+      >
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-2xl bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
+            <Clock className="w-5 h-5" />
           </div>
+          <div>
+            <h3 className="text-lg font-bold text-slate-900 dark:text-white leading-tight">
+              Розклад дзвінків (Час пар)
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Задайте загальний графік або власний час для будь-якого дня тижня
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={onClose}
+          className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        >
+          <X className="w-5 h-5" />
+        </button>
+      </div>
+
+      {/* Day Tabs Switcher (Default + Mon..Sat) */}
+      <div className="px-4 sm:px-6 pt-3 pb-2.5 bg-slate-50/70 dark:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800/80 space-y-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
           <button
-            onClick={onClose}
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            type="button"
+            onClick={() => setActiveTab('main')}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
+              activeTab === 'main'
+                ? 'bg-brand-green text-white shadow-sm shadow-brand-green/20'
+                : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300'
+            }`}
           >
-            <X className="w-5 h-5" />
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Базовий (всі дні)</span>
           </button>
+
+          {DAY_TABS.map((d) => {
+            const hasCustom = Boolean(customDays[d.id]?.length);
+            const isSelected = activeTab === d.id;
+            return (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => setActiveTab(d.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 shrink-0 ${
+                  isSelected
+                    ? 'bg-amber-500 text-white shadow-sm shadow-amber-500/20'
+                    : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300'
+                }`}
+              >
+                <span>{d.short}</span>
+                {hasCustom && (
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      isSelected ? 'bg-white' : 'bg-amber-500'
+                    }`}
+                    title="Встановлено власний час"
+                  />
+                )}
+              </button>
+            );
+          })}
         </div>
 
-        {/* Day Tabs Switcher */}
-        <div className="px-6 pt-3 pb-2 bg-slate-50/70 dark:bg-slate-800/30 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 shrink-0">
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setActiveTab('main')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-                activeTab === 'main'
-                  ? 'bg-brand-green text-white shadow-sm shadow-brand-green/20'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300'
-              }`}
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>Основний (Пн - Чт)</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('fri')}
-              className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
-                activeTab === 'fri'
-                  ? 'bg-amber-500 text-white shadow-sm shadow-amber-500/20'
-                  : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:border-slate-300'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5 text-amber-400" />
-              <span>П'ятниця</span>
-              {isFridayCustomEnabled && (
-                <span className="text-[10px] px-1.5 py-0.2 rounded-md bg-white/25 text-white font-extrabold">
-                  60 хв
-                </span>
-              )}
-            </button>
-          </div>
-
-          {activeTab === 'fri' && (
+        {isDayTab && (
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <label className="flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
-                checked={isFridayCustomEnabled}
-                onChange={(e) => setIsFridayCustomEnabled(e.target.checked)}
-                className="w-4 h-4 rounded text-amber-500 focus:ring-amber-400 border-slate-300"
+                checked={isDayCustomEnabled}
+                onChange={(e) => toggleCustomDay(activeTab, e.target.checked)}
+                className="w-4 h-4 rounded accent-amber-500"
               />
               <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                Окремий розклад
+                Окремий час пар на {activeDayMeta?.full}
               </span>
             </label>
-          )}
-        </div>
 
-        {/* Quick Presets Bar */}
-        <div className="px-6 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-2 shrink-0">
-          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
-            Шаблони:
-          </span>
+            {isDayCustomEnabled && (
+              <button
+                type="button"
+                onClick={() => updateCurrentSlots(() => cloneSlots(mainSlots))}
+                className="text-[11px] font-bold text-brand-green hover:underline flex items-center gap-1"
+              >
+                <Copy className="w-3 h-3" />
+                <span>Скопіювати з базового</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
 
-          {activeTab === 'main' ? (
-            <>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset(DEFAULT_COLLEGE_TIME_SLOTS)}
-                className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-brand-green hover:text-brand-green transition-all flex items-center gap-1.5 shadow-2xs"
-              >
-                <School className="w-3.5 h-3.5 text-brand-green" />
-                <span>Коледж (8:15, 80 хв)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleApplyPreset(DEFAULT_UNIVERSITY_TIME_SLOTS)}
-                className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-brand-green hover:text-brand-green transition-all flex items-center gap-1.5 shadow-2xs"
-              >
-                <GraduationCap className="w-3.5 h-3.5 text-indigo-500" />
-                <span>Університет (8:00, 80 хв)</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFridayCustomEnabled(true);
-                  handleApplyPreset(DEFAULT_COLLEGE_FRIDAY_TIME_SLOTS);
-                }}
-                className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 transition-all flex items-center gap-1.5 shadow-2xs"
-              >
-                <Zap className="w-3.5 h-3.5 text-amber-500" />
-                <span>⚡ Скорочена п'ятниця (пари по 60 хв, з 8:15)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFridayCustomEnabled(true);
-                  handleMakeAll60Min();
-                }}
-                className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-amber-500 hover:text-amber-600 transition-all flex items-center gap-1.5 shadow-2xs"
-              >
-                <span>Зробити всі пари по 60 хв</span>
-              </button>
-            </>
-          )}
-        </div>
+      {/* Quick Presets Bar */}
+      <div className="px-6 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-2 shrink-0">
+        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
+          Шаблони:
+        </span>
 
-        {/* Scrollable Slots List */}
-        <div className="p-4 sm:p-6 overflow-y-auto space-y-3 flex-1">
-          {activeTab === 'fri' && !isFridayCustomEnabled ? (
-            <div className="p-6 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 text-center space-y-3">
-              <div className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
-                <Info className="w-5 h-5" />
-              </div>
-              <div>
-                <h4 className="font-bold text-sm text-slate-800 dark:text-slate-200">
-                  П'ятниця використовує основний розклад дзвінків
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-                  У коледжі в п'ятницю пари можуть тривати лише 60 хвилин. Увімкніть скорочений розклад для п'ятниці, щоб налаштувати дзвінки окремо.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsFridayCustomEnabled(true);
-                  setFridaySlots(DEFAULT_COLLEGE_FRIDAY_TIME_SLOTS);
-                }}
-                className="px-4 py-2 rounded-xl bg-amber-500 text-white font-bold text-xs hover:bg-amber-600 transition-all inline-flex items-center gap-1.5 shadow-sm shadow-amber-500/20"
-              >
-                <Zap className="w-4 h-4" />
-                <span>Увімкнути скорочені пари (по 60 хв) для п'ятниці</span>
-              </button>
+        <button
+          type="button"
+          onClick={() => handleApplyPreset(DEFAULT_UNIVERSITY_TIME_SLOTS)}
+          className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-brand-green hover:text-brand-green transition-all flex items-center gap-1.5 shadow-2xs"
+        >
+          <GraduationCap className="w-3.5 h-3.5 text-indigo-500" />
+          <span>Університет (8:00, 80 хв)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => handleApplyPreset(DEFAULT_COLLEGE_TIME_SLOTS)}
+          className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-brand-green hover:text-brand-green transition-all flex items-center gap-1.5 shadow-2xs"
+        >
+          <School className="w-3.5 h-3.5 text-brand-green" />
+          <span>Коледж (8:15, 80 хв)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() =>
+            activeTab === 'fri'
+              ? handleApplyPreset(DEFAULT_COLLEGE_FRIDAY_TIME_SLOTS)
+              : handleMakeAllDuration(60)
+          }
+          className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 transition-all flex items-center gap-1.5 shadow-2xs"
+        >
+          <Zap className="w-3.5 h-3.5 text-amber-500" />
+          <span>Усі пари по 60 хв</span>
+        </button>
+      </div>
+
+      {/* Scrollable Slots List */}
+      <div className="p-4 sm:p-6 overflow-y-auto space-y-3 flex-1">
+        {isDayTab && !isDayCustomEnabled ? (
+          <div className="p-6 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 text-center space-y-3">
+            <div className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 flex items-center justify-center mx-auto">
+              <Info className="w-5 h-5" />
             </div>
-          ) : (
-            <>
-              {currentSlots.map((slot, index) => {
-                const duration = calculateDuration(slot.start, slot.end);
+            <div>
+              <h4 className="font-bold text-sm text-slate-800 dark:text-slate-200">
+                {activeDayMeta?.full} зараз використовує базовий розклад дзвінків
+              </h4>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
+                Якщо у цей день пари починаються в інший час або мають іншу тривалість, увімкніть окремий графік.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => toggleCustomDay(activeTab, true)}
+              className="px-4 py-2 rounded-xl bg-amber-500 text-white font-bold text-xs hover:bg-amber-600 transition-all inline-flex items-center gap-1.5 shadow-sm shadow-amber-500/20"
+            >
+              <Clock className="w-4 h-4" />
+              <span>Налаштувати окремий час для ({activeDayMeta?.short})</span>
+            </button>
+          </div>
+        ) : (
+          <>
+            {currentSlots.map((slot, index) => {
+              const duration = calculateDuration(slot.start, slot.end);
 
-                return (
-                  <div
-                    key={slot.id}
-                    className="p-3.5 sm:p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 transition-all space-y-3"
-                  >
-                    {/* Slot Top: Label + Duration + Delete */}
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <div className="flex items-center gap-2">
-                        <span className={`w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center ${
-                          activeTab === 'fri' 
-                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400' 
+              return (
+                <div
+                  key={slot.id}
+                  className="p-3.5 sm:p-4 rounded-2xl bg-slate-50/80 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 hover:border-slate-300 dark:hover:border-slate-600 transition-all space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center ${
+                          isDayTab
+                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
                             : 'bg-emerald-500/10 text-brand-green dark:text-emerald-400'
-                        }`}>
-                          {index + 1}
-                        </span>
-                        <input
-                          type="text"
-                          value={slot.label}
-                          onChange={(e) => handleUpdateSlot(slot.id, { label: e.target.value })}
-                          className="font-bold text-sm text-slate-900 dark:text-white bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-brand-green outline-none py-0.5 px-1 max-w-[130px]"
-                        />
-                      </div>
+                        }`}
+                      >
+                        {index + 1}
+                      </span>
+                      <input
+                        type="text"
+                        value={slot.label}
+                        onChange={(e) => handleUpdateSlot(slot.id, { label: e.target.value })}
+                        className="font-bold text-sm text-slate-900 dark:text-white bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-600 focus:border-brand-green outline-none py-0.5 px-1 max-w-[130px]"
+                      />
+                    </div>
 
-                      <div className="flex items-center gap-2">
-                        <span className={`text-xs font-bold px-2.5 py-1 rounded-full font-mono ${
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`text-xs font-bold px-2.5 py-1 rounded-full font-mono ${
                           duration === 60
                             ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300/60'
                             : 'bg-slate-200/70 dark:bg-slate-700/70 text-slate-700 dark:text-slate-200'
-                        }`}>
-                          Тривалість: {formatDuration(duration)}
-                        </span>
-                        {currentSlots.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeleteSlot(slot.id)}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
-                            title="Видалити пару"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Slot Middle: Start & End 5-minute Pickers */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                      <TimeStepPicker
-                        label="Початок пари (крок 5 хв)"
-                        value={slot.start}
-                        onChange={(newStart) => {
-                          const newEnd = calculateEndFromDuration(newStart, duration > 0 ? duration : (activeTab === 'fri' ? 60 : 80));
-                          handleUpdateSlot(slot.id, { start: newStart, end: newEnd });
-                        }}
-                      />
-
-                      <TimeStepPicker
-                        label="Кінець пари (крок 5 хв)"
-                        value={slot.end}
-                        onChange={(newEnd) => {
-                          handleUpdateSlot(slot.id, { end: newEnd });
-                        }}
-                      />
-                    </div>
-
-                    {/* Slot Bottom: Quick Duration Presets for this slot */}
-                    <div className="flex items-center gap-1.5 pt-1 flex-wrap">
-                      <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">
-                        Тривалість:
+                        }`}
+                      >
+                        Тривалість: {formatDuration(duration)}
                       </span>
-                      {[60, 70, 75, 80, 45].map((d) => (
+                      {currentSlots.length > 1 && (
                         <button
-                          key={d}
                           type="button"
-                          onClick={() => handleSetDuration(slot.id, d)}
-                          className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border transition-all ${
-                            duration === d
-                              ? activeTab === 'fri'
-                                ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
-                                : 'bg-brand-green text-white border-brand-green shadow-2xs'
-                              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
-                          }`}
+                          onClick={() => handleDeleteSlot(slot.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors"
+                          title="Видалити пару"
                         >
-                          {d} хв
+                          <Trash2 className="w-4 h-4" />
                         </button>
-                      ))}
+                      )}
                     </div>
                   </div>
-                );
-              })}
 
-              {/* Add Slot Button */}
-              <button
-                type="button"
-                onClick={handleAddSlot}
-                className="w-full py-3 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700/80 hover:border-brand-green text-slate-600 dark:text-slate-300 hover:text-brand-green text-xs font-bold transition-all flex items-center justify-center gap-2 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Додати {currentSlots.length + 1} пару ({activeTab === 'fri' ? "П'ятниця" : 'Основний'})</span>
-              </button>
-            </>
-          )}
-        </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <TimeStepPicker
+                      label="Початок пари (крок 5 хв)"
+                      value={slot.start}
+                      onChange={(newStart) => {
+                        const newEnd = calculateEndFromDuration(
+                          newStart,
+                          duration > 0 ? duration : 80
+                        );
+                        handleUpdateSlot(slot.id, { start: newStart, end: newEnd });
+                      }}
+                    />
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900 flex items-center justify-between gap-3 shrink-0">
-          <p className="text-[11px] text-slate-400 hidden sm:block">
-            {activeTab === 'fri' && isFridayCustomEnabled
-              ? "Розклад п'ятниці зберігається окремо"
-              : "Зміни зберігаються для всієї групи автоматично"}
-          </p>
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                    <TimeStepPicker
+                      label="Кінець пари (крок 5 хв)"
+                      value={slot.end}
+                      onChange={(newEnd) => {
+                        handleUpdateSlot(slot.id, { end: newEnd });
+                      }}
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mr-1">
+                      Тривалість:
+                    </span>
+                    {[45, 60, 70, 75, 80, 90].map((d) => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => handleSetDuration(slot.id, d)}
+                        className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border transition-all ${
+                          duration === d
+                            ? isDayTab
+                              ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
+                              : 'bg-brand-green text-white border-brand-green shadow-2xs'
+                            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        {d} хв
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              onClick={handleAddSlot}
+              className="w-full py-3 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700/80 hover:border-brand-green text-slate-600 dark:text-slate-300 hover:text-brand-green text-xs font-bold transition-all flex items-center justify-center gap-2 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20"
             >
-              Скасувати
+              <Plus className="w-4 h-4" />
+              <span>
+                Додати {currentSlots.length + 1} пару ({activeDayMeta?.full || 'Базовий'})
+              </span>
             </button>
-            <button
-              type="button"
-              onClick={handleSave}
-              className="px-5 py-2.5 rounded-xl bg-brand-green text-white text-xs font-bold hover:bg-emerald-700 transition-all flex items-center gap-1.5 shadow-md shadow-brand-green/20"
-            >
-              <Save className="w-4 h-4" />
-              <span>Зберегти розклад</span>
-            </button>
-          </div>
+          </>
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900 flex items-center justify-between gap-3 shrink-0">
+        <p className="text-[11px] text-slate-400 hidden sm:block">
+          Налаштування діють для всієї групи ({Object.keys(customDays).length} дн. з індивідуальним часом)
+        </p>
+        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          >
+            Скасувати
+          </button>
+          <button
+            type="button"
+            onClick={handleSave}
+            className="px-5 py-2.5 rounded-xl bg-brand-green text-white text-xs font-bold hover:bg-emerald-700 transition-all flex items-center gap-1.5 shadow-md shadow-brand-green/20"
+          >
+            <Save className="w-4 h-4" />
+            <span>Зберегти розклад</span>
+          </button>
         </div>
+      </div>
     </BottomSheetModal>
   );
 };

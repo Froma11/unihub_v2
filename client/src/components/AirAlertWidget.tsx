@@ -23,6 +23,7 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
 
   const {
     isAlert,
+    regionName,
     cityName,
     districtName,
     activeDistricts,
@@ -104,16 +105,21 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
       {isOpen && (
         <div className="fixed inset-x-3 top-16 sm:absolute sm:left-0 sm:inset-x-auto sm:top-auto sm:mt-2 w-auto sm:w-96 max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 z-50 text-slate-800 dark:text-slate-100 animate-fade-in">
           {/* Header */}
-          <div className="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-brand-green" />
-              <span className="text-sm font-black tracking-tight text-slate-900 dark:text-white">
-                Повітряна тривога: {cityName}
-              </span>
+          <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <div className="flex items-start gap-2 min-w-0">
+              <MapPin className="w-4 h-4 text-brand-green shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                  Повітряна тривога
+                </div>
+                <div className="text-sm font-black tracking-tight text-slate-900 dark:text-white leading-snug">
+                  {districtName ? `${cityName} (${regionName})` : regionName}
+                </div>
+              </div>
             </div>
             <button
               onClick={() => setIsOpen(false)}
-              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
             >
               <X className="w-4 h-4" />
             </button>
@@ -146,7 +152,9 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
           <div className="mt-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed flex items-start gap-2">
             <Info className="w-3.5 h-3.5 text-brand-green shrink-0 mt-0.5" />
             <span>
-              Моніторинг ведеться по регіону <strong>{cityName}</strong>.
+              {districtName
+                ? <>Моніторинг по місту/району: <strong>{cityName}</strong> ({districtName}).</>
+                : <>Моніторинг ведеться по регіону <strong>{regionName}</strong>.</>}
             </span>
           </div>
 
@@ -162,10 +170,16 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
 
           {/* Metadata list */}
           <div className="mt-3 space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
-            <div className="flex justify-between items-center py-1">
-              <span className="text-slate-400 dark:text-slate-400">Локація:</span>
-              <span className="font-semibold">{cityName}, {districtName}</span>
+            <div className="flex justify-between items-start gap-4 py-1">
+              <span className="text-slate-400 dark:text-slate-400 shrink-0">Область:</span>
+              <span className="font-semibold text-right">{regionName}</span>
             </div>
+            {districtName && (
+              <div className="flex justify-between items-start gap-4 py-1">
+                <span className="text-slate-400 dark:text-slate-400 shrink-0">Місто / Район:</span>
+                <span className="font-semibold text-right">{districtName}</span>
+              </div>
+            )}
             <div className="flex justify-between items-center py-1">
               <span className="text-slate-400 dark:text-slate-400">Останнє оновлення:</span>
               <div className="flex items-center gap-1.5 font-mono">

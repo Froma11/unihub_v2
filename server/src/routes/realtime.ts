@@ -1,19 +1,22 @@
 import fs from 'node:fs/promises';
 import { FastifyInstance } from 'fastify';
 import { requireGroupRole } from '../auth/rbac.js';
-import { getAvailableRegions, getRegionAlertStatus } from '../alerts.js';
+import { getAvailableRegions, getDistrictsByRegion, getRegionAlertStatus } from '../alerts.js';
 import { realtimeHub } from '../sse.js';
 import { resolveSafeUploadPath } from '../uploads.js';
 
 export async function realtimeRoutes(app: FastifyInstance) {
   // Public air alert regions & status
   app.get('/api/alerts/regions', async () => {
-    return { regions: getAvailableRegions() };
+    return {
+      regions: getAvailableRegions(),
+      districtsByRegion: getDistrictsByRegion(),
+    };
   });
 
   app.get('/api/alerts', async (req) => {
-    const q = req.query as { region?: string };
-    return getRegionAlertStatus(q.region);
+    const q = req.query as { region?: string; district?: string };
+    return getRegionAlertStatus(q.region, q.district);
   });
 
   // Safe uploaded image serving
@@ -79,10 +82,11 @@ export async function realtimeRoutes(app: FastifyInstance) {
     });
 
     const alertRegion = String(ctx.group.settings.alertRegion || 'м. Київ');
+    const alertDistrict = String(ctx.group.settings.alertDistrict || '');
     const initSnapshot = {
       groupId: ctx.group.id,
       presence: realtimeHub.getActivePeers(ctx.group.id),
-      alerts: getRegionAlertStatus(alertRegion),
+      alerts: getRegionAlertStatus(alertRegion, alertDistrict),
     };
     res.write(`event: init\ndata: ${JSON.stringify(initSnapshot)}\n\n`);
 

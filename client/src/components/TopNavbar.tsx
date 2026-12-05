@@ -143,7 +143,12 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             }`}
           >
             {currentUser?.avatarUrl ? (
-              <img src={currentUser.avatarUrl} alt="Avatar" className="w-5 h-5 rounded-full object-cover ring-1 ring-emerald-400 shrink-0" />
+              <img
+                src={currentUser.avatarUrl}
+                alt="Avatar"
+                referrerPolicy="no-referrer"
+                className="w-5 h-5 rounded-full object-cover ring-1 ring-emerald-400 shrink-0"
+              />
             ) : (
               <User className="w-4 h-4 text-brand-green dark:text-emerald-400 shrink-0" />
             )}

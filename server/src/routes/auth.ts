@@ -6,7 +6,7 @@ import { query, withTx } from '../db.js';
 import { generateToken, hashPassword, verifyPassword } from '../auth/crypto.js';
 import { createUserSession, destroyUserSession, resolveSessionUser } from '../auth/session.js';
 import { requireAuth } from '../auth/rbac.js';
-import { deleteUploadedUrl, saveBase64Image } from '../uploads.js';
+import { deleteUploadedUrl, saveBase64Image, saveRemoteAvatar } from '../uploads.js';
 
 const RegisterSchema = z.object({
   email: z.string().trim().email('Введіть коректний email').max(180),
@@ -331,6 +331,22 @@ export async function authRoutes(app: FastifyInstance) {
     };
   });
 
+  app.post('/api/auth/me/track-click', async (req, reply) => {
+    const user = await requireAuth(req, reply);
+    if (!user) return;
+
+    const updated = await query<{ stats: Record<string, unknown> }>(
+      `UPDATE users
+       SET stats = jsonb_set(COALESCE(stats, '{}'::jsonb), '{pairClicksCount}', to_jsonb(COALESCE((stats->>'pairClicksCount')::int, 0) + 1)),
+           updated_at = now()
+       WHERE id = $1
+       RETURNING stats`,
+      [user.id]
+    );
+
+    return { stats: updated.rows[0]?.stats || user.stats };
+  });
+
   app.post('/api/auth/me/avatar', async (req, reply) => {
     const user = await requireAuth(req, reply);
     if (!user) return;
@@ -437,10 +453,20 @@ export async function authRoutes(app: FastifyInstance) {
         picture?: string;
       };
 
+      const savedPicture = await saveRemoteAvatar(profile.picture);
       const email = profile.email_verified && profile.email ? profile.email.toLowerCase() : null;
       const userId = await withTx(async (client) => {
-        const bySub = await client.query<{ id: string }>('SELECT id FROM users WHERE google_sub = $1', [profile.sub]);
+        const bySub = await client.query<{ id: string; avatar_url: string | null }>(
+          'SELECT id, avatar_url FROM users WHERE google_sub = $1',
+          [profile.sub]
+        );
         if (bySub.rows[0]) {
+          if (!bySub.rows[0].avatar_url && savedPicture) {
+            await client.query(`UPDATE users SET avatar_url = $1, updated_at = now() WHERE id = $2`, [
+              savedPicture,
+              bySub.rows[0].id,
+            ]);
+          }
           return bySub.rows[0].id;
         }
         if (email) {
@@ -451,7 +477,7 @@ export async function authRoutes(app: FastifyInstance) {
           if (byEmail.rows[0]) {
             await client.query(
               `UPDATE users SET google_sub = $1, avatar_url = COALESCE(avatar_url, $2), updated_at = now() WHERE id = $3`,
-              [profile.sub, profile.picture || null, byEmail.rows[0].id]
+              [profile.sub, savedPicture, byEmail.rows[0].id]
             );
             return byEmail.rows[0].id;
           }
@@ -461,7 +487,7 @@ export async function authRoutes(app: FastifyInstance) {
           `INSERT INTO users (email, google_sub, nickname, avatar_url, stats)
            VALUES ($1, $2, $3, $4, $5)
            RETURNING id`,
-          [email, profile.sub, nick, profile.picture || null, JSON.stringify({ registeredAt: Date.now(), siteVisitsCount: 1 })]
+          [email, profile.sub, nick, savedPicture, JSON.stringify({ registeredAt: Date.now(), siteVisitsCount: 1 })]
         );
         return inserted.rows[0].id;
       });
@@ -499,13 +525,18 @@ export async function authRoutes(app: FastifyInstance) {
     const tgId = String(parsed.data.id);
     const fullName = [parsed.data.first_name, parsed.data.last_name].filter(Boolean).join(' ').trim();
     const nickname = (fullName || parsed.data.username || `tg_${tgId}`).slice(0, 40);
+    const savedAvatar = await saveRemoteAvatar(parsed.data.photo_url);
 
     const userId = await withTx(async (client) => {
       const existing = await client.query<{ id: string }>('SELECT id FROM users WHERE telegram_id = $1', [tgId]);
       if (existing.rows[0]) {
         await client.query(
-          `UPDATE users SET telegram_username = COALESCE($1, telegram_username), updated_at = now() WHERE id = $2`,
-          [parsed.data.username || null, existing.rows[0].id]
+          `UPDATE users
+           SET telegram_username = COALESCE($1, telegram_username),
+               avatar_url = COALESCE(avatar_url, $2),
+               updated_at = now()
+           WHERE id = $3`,
+          [parsed.data.username || null, savedAvatar, existing.rows[0].id]
         );
         return existing.rows[0].id;
       }
@@ -517,7 +548,7 @@ export async function authRoutes(app: FastifyInstance) {
           tgId,
           parsed.data.username || null,
           nickname,
-          parsed.data.photo_url || null,
+          savedAvatar,
           JSON.stringify({ registeredAt: Date.now(), siteVisitsCount: 1 }),
         ]
       );
@@ -549,10 +580,19 @@ export async function authRoutes(app: FastifyInstance) {
     const tgId = String(tgUser.id);
     const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ').trim();
     const nickname = (fullName || tgUser.username || `tg_${tgId}`).slice(0, 40);
+    const savedAvatar = await saveRemoteAvatar(tgUser.photo_url);
 
     const userId = await withTx(async (client) => {
       const existing = await client.query<{ id: string }>('SELECT id FROM users WHERE telegram_id = $1', [tgId]);
       if (existing.rows[0]) {
+        await client.query(
+          `UPDATE users
+           SET telegram_username = COALESCE($1, telegram_username),
+               avatar_url = COALESCE(avatar_url, $2),
+               updated_at = now()
+           WHERE id = $3`,
+          [tgUser.username || null, savedAvatar, existing.rows[0].id]
+        );
         return existing.rows[0].id;
       }
       const inserted = await client.query<{ id: string }>(
@@ -563,7 +603,7 @@ export async function authRoutes(app: FastifyInstance) {
           tgId,
           tgUser.username || null,
           nickname,
-          tgUser.photo_url || null,
+          savedAvatar,
           JSON.stringify({ registeredAt: Date.now(), siteVisitsCount: 1 }),
         ]
       );

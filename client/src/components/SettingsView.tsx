@@ -30,6 +30,7 @@ import {
   TimezoneInfo,
 } from '../types';
 import { apiRequest } from '../api/client';
+import { UserAvatar } from './UserAvatar';
 
 interface SettingsViewProps {
   group: GroupSummary;
@@ -105,6 +106,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [institutionType, setInstitutionType] = useState<InstitutionType>(group.institutionType || 'university');
   const [discordUrl, setDiscordUrl] = useState(group.settings.discordUrl || '');
   const [alertRegion, setAlertRegion] = useState(group.settings.alertRegion || 'Дніпропетровська область');
+  const [alertDistrict, setAlertDistrict] = useState(group.settings.alertDistrict || '');
   const [notesPolicy, setNotesPolicy] = useState<'all' | 'moderators'>(group.settings.notesPolicy || 'all');
   const [parityEnabled, setParityEnabled] = useState(group.settings.parityEnabled !== false);
   const [anchorWeekType, setAnchorWeekType] = useState<'num' | 'denom'>(group.settings.anchorWeekType || 'num');
@@ -113,6 +115,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [subgroups, setSubgroups] = useState<GroupSubgroup[]>(group.settings.subgroups || []);
   const [newSubgroupName, setNewSubgroupName] = useState('');
   const [regions, setRegions] = useState<string[]>(FALLBACK_REGIONS);
+  const [districtsByRegion, setDistrictsByRegion] = useState<Record<string, Array<{ id: string; label: string }>>>({});
+  const [customLeadInput, setCustomLeadInput] = useState<string>(String(notificationSettings.leadMinutes || 10));
 
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -125,6 +129,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setInstitutionType(group.institutionType || 'university');
     setDiscordUrl(group.settings.discordUrl || '');
     setAlertRegion(group.settings.alertRegion || 'Дніпропетровська область');
+    setAlertDistrict(group.settings.alertDistrict || '');
     setNotesPolicy(group.settings.notesPolicy || 'all');
     setParityEnabled(group.settings.parityEnabled !== false);
     setAnchorWeekType(group.settings.anchorWeekType || 'num');
@@ -134,10 +139,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   }, [group]);
 
   useEffect(() => {
-    apiRequest<{ regions: string[] }>('/api/alerts/regions')
+    setCustomLeadInput(String(notificationSettings.leadMinutes || 10));
+  }, [notificationSettings.leadMinutes]);
+
+  useEffect(() => {
+    apiRequest<{
+      regions: string[];
+      districtsByRegion?: Record<string, Array<{ id: string; label: string }>>;
+    }>('/api/alerts/regions')
       .then((res) => {
         if (Array.isArray(res.regions) && res.regions.length > 0) {
           setRegions(res.regions);
+        }
+        if (res.districtsByRegion) {
+          setDistrictsByRegion(res.districtsByRegion);
         }
       })
       .catch(() => {});
@@ -168,6 +183,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         settings: {
           discordUrl: discordUrl.trim(),
           alertRegion,
+          alertDistrict,
           notesPolicy,
           parityEnabled,
           anchorWeekType,
@@ -346,13 +362,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             return (
               <div key={m.userId} className="py-3 flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-9 h-9 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-brand-green flex items-center justify-center font-bold text-xs overflow-hidden border border-emerald-500/20 shrink-0">
-                    {m.avatarUrl ? (
-                      <img src={m.avatarUrl} alt={m.nickname} className="w-full h-full object-cover" />
-                    ) : (
-                      <span>{m.nickname.slice(0, 2).toUpperCase()}</span>
-                    )}
-                  </div>
+                  <UserAvatar src={m.avatarUrl} alt={m.nickname} sizeClass="w-9 h-9" roundedClass="rounded-full" />
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
                       <span>{m.nickname}</span>
@@ -514,19 +524,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             />
           </label>
 
-          <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60">
-            <span className="text-xs font-bold text-slate-800 dark:text-slate-200">За скільки хвилин</span>
-            <select
-              value={notificationSettings.leadMinutes}
-              onChange={(e) => onUpdateNotificationSettings({ leadMinutes: Number(e.target.value) })}
-              className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold"
-            >
-              {[1, 3, 5, 10, 15].map((m) => (
-                <option key={m} value={m}>
-                  За {m} хв
-                </option>
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                За скільки хвилин нагадувати
+              </span>
+              <span className="text-xs font-mono font-bold text-brand-green">
+                за {notificationSettings.leadMinutes} хв
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[1, 3, 5, 10, 15, 30].map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => onUpdateNotificationSettings({ leadMinutes: m })}
+                  className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all ${
+                    notificationSettings.leadMinutes === m
+                      ? 'bg-brand-green text-white border-brand-green shadow-2xs'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand-green'
+                  }`}
+                >
+                  {m} хв
+                </button>
               ))}
-            </select>
+
+              <div className="flex items-center gap-1 ml-auto">
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  value={customLeadInput}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setCustomLeadInput(val);
+                    const n = Number(val);
+                    if (Number.isFinite(n) && n >= 1 && n <= 120) {
+                      onUpdateNotificationSettings({ leadMinutes: Math.round(n) });
+                    }
+                  }}
+                  placeholder="Свій"
+                  className="w-16 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-center focus:outline-none focus:border-brand-green"
+                  title="Введіть будь-яку кількість хвилин від 1 до 120"
+                />
+                <span className="text-[11px] text-slate-500">хв</span>
+              </div>
+            </div>
           </div>
 
           <label className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 cursor-pointer">
@@ -611,11 +655,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
-                Регіон повітряних тривог
+                Область повітряних тривог
               </label>
               <select
                 value={alertRegion}
-                onChange={(e) => setAlertRegion(e.target.value)}
+                onChange={(e) => {
+                  setAlertRegion(e.target.value);
+                  setAlertDistrict('');
+                }}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold"
               >
                 {regions.map((r) => (
@@ -625,6 +672,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ))}
               </select>
             </div>
+
+            {districtsByRegion[alertRegion] && districtsByRegion[alertRegion].length > 0 && (
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">
+                  Місто / Район (точна тривога)
+                </label>
+                <select
+                  value={alertDistrict}
+                  onChange={(e) => setAlertDistrict(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold"
+                >
+                  <option value="">Уся область (при тривозі в будь-якому районі)</option>
+                  {districtsByRegion[alertRegion].map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1">

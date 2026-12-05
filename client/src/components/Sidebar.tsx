@@ -18,6 +18,7 @@ import {
   Moon,
 } from 'lucide-react';
 import { ActiveTab, AuthUser, GroupSummary } from '../types';
+import { UserAvatar } from './UserAvatar';
 
 interface SidebarProps {
   activeTab: ActiveTab;
@@ -238,13 +239,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             onClick={() => onSelectTab('profile')}
             className="flex items-center gap-2.5 min-w-0 flex-1 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors text-left"
           >
-            <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-brand-green flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden border border-emerald-500/30">
-              {user?.avatarUrl ? (
-                <img src={user.avatarUrl} alt={user.nickname} className="w-full h-full object-cover" />
-              ) : (
-                <span>{(user?.nickname || 'Г')[0].toUpperCase()}</span>
-              )}
-            </div>
+            <UserAvatar src={user?.avatarUrl} alt={user?.nickname || 'Гість'} sizeClass="w-8 h-8" roundedClass="rounded-full" iconClass="w-4 h-4" />
             <div className="min-w-0">
               <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
                 {user?.nickname || 'Гість'}
