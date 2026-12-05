@@ -30,11 +30,12 @@ export const JoinInvitePage: React.FC = () => {
     setJoining(true);
     setError(null);
     try {
-      const res = await apiRequest<{ group: { slug: string } }>(`/api/invites/${encodeURIComponent(code)}/join`, {
-        method: 'POST',
-      });
+      const res = await apiRequest<{ success: boolean; slug: string; groupId: string; name: string }>(
+        `/api/invites/${encodeURIComponent(code)}/join`,
+        { method: 'POST' }
+      );
       await refreshMe();
-      navigate(`/g/${res.group.slug}`, { replace: true });
+      navigate(`/g/${res.slug}`, { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не вдалося приєднатися');
     } finally {

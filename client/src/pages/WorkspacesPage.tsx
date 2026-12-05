@@ -86,11 +86,12 @@ export const WorkspacesPage: React.FC = () => {
     const code = codeMatch ? codeMatch[1] : raw;
 
     try {
-      const res = await apiRequest<{ group: { slug: string } }>(`/api/invites/${encodeURIComponent(code)}/join`, {
-        method: 'POST',
-      });
+      const res = await apiRequest<{ success: boolean; slug: string; groupId: string; name: string }>(
+        `/api/invites/${encodeURIComponent(code)}/join`,
+        { method: 'POST' }
+      );
       await refreshMe();
-      navigate(`/g/${res.group.slug}`);
+      navigate(`/g/${res.slug}`);
     } catch (err) {
       setJoinError(err instanceof Error ? err.message : 'Код не знайдено');
     }
