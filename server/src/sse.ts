@@ -7,6 +7,7 @@ export interface OnlinePeer {
   avatarFrame: string;
   role: string;
   groupTitle: string;
+  stats?: Record<string, unknown>;
   lastSeen: number;
 }
 

@@ -52,6 +52,7 @@ export async function realtimeRoutes(app: FastifyInstance) {
       avatarFrame: ctx.user.avatarFrame,
       role: ctx.member.role,
       groupTitle: ctx.member.groupTitle,
+      stats: ctx.user.stats,
     });
 
     return { peers, count: peers.length };

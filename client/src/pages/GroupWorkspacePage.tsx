@@ -13,6 +13,7 @@ export const GroupWorkspacePage: React.FC = () => {
     user,
     groups,
     isLoading: authLoading,
+    liveTimeSpentSeconds,
     refreshMe,
     logout,
     updateProfile,
@@ -145,6 +146,7 @@ export const GroupWorkspacePage: React.FC = () => {
       teachers={groupData.teachers}
       marketplace={groupData.marketplace}
       user={user}
+      liveTimeSpentSeconds={liveTimeSpentSeconds}
       onlinePeers={onlinePeers}
       onlineCount={onlineCount}
       isDemo={false}

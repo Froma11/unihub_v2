@@ -120,6 +120,7 @@ interface WorkspaceShellProps {
   teachers: TeacherProfile[];
   marketplace: MarketplaceItem[];
   user: AuthUser | null;
+  liveTimeSpentSeconds?: number;
   onlinePeers: OnlinePeer[];
   onlineCount: number;
   isDemo?: boolean;
@@ -139,6 +140,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   teachers,
   marketplace,
   user,
+  liveTimeSpentSeconds,
   onlinePeers,
   onlineCount,
   isDemo = false,
@@ -548,6 +550,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               <ProfileView
                 user={user}
                 group={group}
+                liveTimeSpentSeconds={liveTimeSpentSeconds}
                 isDemo={isDemo}
                 onUpdateProfile={actions.onUpdateProfile}
                 onUploadAvatar={actions.onUploadAvatar}
@@ -577,6 +580,19 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                 onRegenerateInvite={actions.onRegenerateInvite}
                 onChangeMemberRole={actions.onChangeMemberRole}
                 onRemoveMember={actions.onRemoveMember}
+                onViewMemberProfile={(member) =>
+                  setViewedPeer({
+                    userId: member.userId,
+                    nickname: member.nickname,
+                    avatarUrl: member.avatarUrl,
+                    avatarFrame: member.avatarFrame,
+                    role: member.role,
+                    groupTitle: member.groupTitle,
+                    stats: member.stats,
+                    lastSeen: Date.now(),
+                    isSelf: member.userId === user?.id,
+                  })
+                }
                 onDeleteGroup={actions.onDeleteGroup}
                 onExportJson={handleExportJson}
                 onImportScheduleJson={canModerate ? handleImportJson : undefined}
@@ -691,6 +707,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           isOpen={Boolean(viewedPeer)}
           onClose={() => setViewedPeer(null)}
           student={viewedPeer}
+          member={members.find((m) => m.userId === viewedPeer.userId) || null}
           isCurrentUser={viewedPeer.userId === user?.id}
           onGoToOwnProfile={() => {
             setViewedPeer(null);

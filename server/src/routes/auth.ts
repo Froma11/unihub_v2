@@ -6,7 +6,7 @@ import { query, withTx } from '../db.js';
 import { generateToken, hashPassword, verifyPassword } from '../auth/crypto.js';
 import { createUserSession, destroyUserSession, resolveSessionUser } from '../auth/session.js';
 import { requireAuth } from '../auth/rbac.js';
-import { deleteUploadedUrl, saveBase64Image, saveRemoteAvatar } from '../uploads.js';
+import { deleteUploadedUrl, saveBase64Image, saveRemoteAvatar, saveTelegramBotProfileAvatar } from '../uploads.js';
 
 const RegisterSchema = z.object({
   email: z.string().trim().email('Введіть коректний email').max(180),
@@ -347,6 +347,37 @@ export async function authRoutes(app: FastifyInstance) {
     return { stats: updated.rows[0]?.stats || user.stats };
   });
 
+  app.post('/api/auth/me/time', async (req, reply) => {
+    const user = await requireAuth(req, reply);
+    if (!user) return;
+
+    const body = req.body as { deltaSeconds?: number } | string | null;
+    let rawDelta = 0;
+    if (typeof body === 'string') {
+      try {
+        rawDelta = Number((JSON.parse(body) as { deltaSeconds?: number })?.deltaSeconds || 0);
+      } catch {}
+    } else {
+      rawDelta = Number(body?.deltaSeconds || 0);
+    }
+
+    const delta = Math.max(0, Math.min(120, Math.round(rawDelta)));
+    if (delta <= 0) {
+      return { stats: user.stats };
+    }
+
+    const updated = await query<{ stats: Record<string, unknown> }>(
+      `UPDATE users
+       SET stats = jsonb_set(COALESCE(stats, '{}'::jsonb), '{timeSpentSeconds}', to_jsonb(COALESCE((stats->>'timeSpentSeconds')::int, 0) + $1)),
+           updated_at = now()
+       WHERE id = $2
+       RETURNING stats`,
+      [delta, user.id]
+    );
+
+    return { stats: updated.rows[0]?.stats || user.stats };
+  });
+
   app.post('/api/auth/me/avatar', async (req, reply) => {
     const user = await requireAuth(req, reply);
     if (!user) return;
@@ -528,7 +559,14 @@ export async function authRoutes(app: FastifyInstance) {
     const tgId = String(parsed.data.id);
     const fullName = [parsed.data.first_name, parsed.data.last_name].filter(Boolean).join(' ').trim();
     const nickname = (fullName || parsed.data.username || `tg_${tgId}`).slice(0, 40);
-    const savedAvatar = await saveRemoteAvatar(parsed.data.photo_url);
+    let savedAvatar = await saveRemoteAvatar(parsed.data.photo_url);
+    if (!savedAvatar) {
+      savedAvatar = await saveTelegramBotProfileAvatar(tgId, config.telegramBotToken);
+    }
+    req.log.info(
+      { tgId, hadPhotoUrl: Boolean(parsed.data.photo_url), savedAvatar: Boolean(savedAvatar) },
+      'Telegram widget avatar check'
+    );
 
     const userId = await withTx(async (client) => {
       const existing = await client.query<{ id: string; avatar_url: string | null }>(
@@ -589,7 +627,10 @@ export async function authRoutes(app: FastifyInstance) {
     const tgId = String(tgUser.id);
     const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ').trim();
     const nickname = (fullName || tgUser.username || `tg_${tgId}`).slice(0, 40);
-    const savedAvatar = await saveRemoteAvatar(tgUser.photo_url);
+    let savedAvatar = await saveRemoteAvatar(tgUser.photo_url);
+    if (!savedAvatar) {
+      savedAvatar = await saveTelegramBotProfileAvatar(tgId, config.telegramBotToken);
+    }
 
     const userId = await withTx(async (client) => {
       const existing = await client.query<{ id: string; avatar_url: string | null }>(

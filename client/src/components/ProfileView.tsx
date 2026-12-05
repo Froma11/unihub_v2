@@ -14,15 +14,18 @@ import {
   Mail,
   Send,
   Globe,
+  Clock,
 } from 'lucide-react';
 import { AuthUser, GroupSummary } from '../types';
 import { PaintAvatarModal } from './PaintAvatarModal';
 import { UserAvatar } from './UserAvatar';
 import { compressImageFile } from '../utils/imageUtils';
+import { formatTimeSpentUk } from '../utils/pairStats';
 
 interface ProfileViewProps {
   user: AuthUser | null;
   group: GroupSummary;
+  liveTimeSpentSeconds?: number;
   isDemo?: boolean;
   onUpdateProfile: (updates: { nickname?: string }) => Promise<void>;
   onUploadAvatar: (imageDataUrl: string) => Promise<string>;
@@ -35,6 +38,7 @@ interface ProfileViewProps {
 export const ProfileView: React.FC<ProfileViewProps> = ({
   user,
   group,
+  liveTimeSpentSeconds,
   isDemo = false,
   onUpdateProfile,
   onUploadAvatar,
@@ -314,7 +318,16 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </form>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
+            <Clock className="w-4 h-4 text-brand-green" />
+            <span>Живий час</span>
+          </div>
+          <div className="text-xl font-black text-slate-900 dark:text-white mt-1.5">
+            {formatTimeSpentUk(liveTimeSpentSeconds ?? user.stats?.timeSpentSeconds)}
+          </div>
+        </div>
         <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
             <StickyNote className="w-4 h-4 text-amber-500" />

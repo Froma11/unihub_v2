@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { AuthProviders, AuthUser, GroupSummary } from '../types';
 import { apiRequest } from '../api/client';
 import { getTelegramInitData } from '../utils/telegram';
@@ -8,6 +8,7 @@ interface AuthContextValue {
   groups: GroupSummary[];
   providers: AuthProviders;
   isLoading: boolean;
+  liveTimeSpentSeconds: number;
   refreshMe: () => Promise<{ user: AuthUser | null; groups: GroupSummary[] }>;
   loginEmail: (email: string, password: string, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
   registerEmail: (email: string, password: string, nickname: string, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
@@ -32,6 +33,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     telegramBotId: null,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [unsyncedSeconds, setUnsyncedSeconds] = useState(0);
+  const unsyncedRef = useRef(0);
 
   const refreshMe = useCallback(async () => {
     try {
@@ -171,6 +174,70 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser((prev) => (prev ? { ...prev, avatarUrl: null } : prev));
   }, []);
 
+  // Live active time tracker: counts ONLY while tab is visible (pauses immediately when minimized or switched)
+  useEffect(() => {
+    if (!user?.id) {
+      unsyncedRef.current = 0;
+      setUnsyncedSeconds(0);
+      return;
+    }
+
+    const flushTime = async (useBeacon = false) => {
+      const delta = unsyncedRef.current;
+      if (delta <= 0) return;
+      unsyncedRef.current = 0;
+      setUnsyncedSeconds(0);
+
+      if (useBeacon && navigator.sendBeacon) {
+        try {
+          const blob = new Blob([JSON.stringify({ deltaSeconds: delta })], {
+            type: 'application/json',
+          });
+          navigator.sendBeacon('/api/auth/me/time', blob);
+          return;
+        } catch {}
+      }
+
+      try {
+        const res = await apiRequest<{ stats: Record<string, unknown> }>('/api/auth/me/time', {
+          method: 'POST',
+          body: JSON.stringify({ deltaSeconds: delta }),
+        });
+        setUser((prev) => (prev ? { ...prev, stats: res.stats } : prev));
+      } catch {}
+    };
+
+    const tick = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      unsyncedRef.current += 1;
+      setUnsyncedSeconds(unsyncedRef.current);
+      if (unsyncedRef.current >= 20) {
+        void flushTime(false);
+      }
+    }, 1000);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        void flushTime(true);
+      }
+    };
+    const onPageHide = () => {
+      void flushTime(true);
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+
+    return () => {
+      clearInterval(tick);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+      void flushTime(true);
+    };
+  }, [user?.id]);
+
+  const liveTimeSpentSeconds = (user?.stats?.timeSpentSeconds || 0) + unsyncedSeconds;
+
   return (
     <AuthContext.Provider
       value={{
@@ -178,6 +245,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         groups,
         providers,
         isLoading,
+        liveTimeSpentSeconds,
         refreshMe,
         loginEmail,
         registerEmail,

@@ -56,6 +56,7 @@ interface SettingsViewProps {
   onRegenerateInvite: () => Promise<string | void>;
   onChangeMemberRole: (targetUserId: string, role: GroupRole) => Promise<void>;
   onRemoveMember: (targetUserId: string) => Promise<void>;
+  onViewMemberProfile?: (member: GroupMember) => void;
   onDeleteGroup?: () => Promise<void>;
   onExportJson: () => void;
   onImportScheduleJson?: (json: string) => Promise<void>;
@@ -94,6 +95,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onRegenerateInvite,
   onChangeMemberRole,
   onRemoveMember,
+  onViewMemberProfile,
   onDeleteGroup,
   onExportJson,
   onImportScheduleJson,
@@ -361,10 +363,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             const isSelf = m.userId === currentUserId;
             return (
               <div key={m.userId} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => onViewMemberProfile?.(m)}
+                  className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
+                  title="Переглянути профіль та статистику учасника"
+                >
                   <UserAvatar src={m.avatarUrl} alt={m.nickname} sizeClass="w-9 h-9" roundedClass="rounded-full" />
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5 group-hover:text-brand-green transition-colors">
                       <span>{m.nickname}</span>
                       {isSelf && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">Ви</span>}
                     </div>
@@ -372,7 +379,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       {m.groupTitle || (m.role === 'owner' ? 'Власник' : m.role === 'moderator' ? 'Модератор' : 'Учасник')}
                     </div>
                   </div>
-                </div>
+                </button>
 
                 <div className="flex items-center gap-2">
                   {isOwner && !isSelf ? (

@@ -304,6 +304,7 @@ export interface OnlinePeer {
   avatarFrame: AvatarFrameType;
   role: GroupRole;
   groupTitle: string;
+  stats?: UserStats;
   lastSeen: number;
   isSelf?: boolean;
 }

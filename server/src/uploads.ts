@@ -105,3 +105,37 @@ export async function saveRemoteAvatar(remoteUrl: string | null | undefined): Pr
     return null;
   }
 }
+
+export async function saveTelegramBotProfileAvatar(
+  tgUserId: string,
+  botToken: string
+): Promise<string | null> {
+  if (!tgUserId || !botToken) return null;
+  try {
+    const photosRes = await fetch(
+      `https://api.telegram.org/bot${botToken}/getUserProfilePhotos?user_id=${encodeURIComponent(tgUserId)}&limit=1`,
+      { signal: AbortSignal.timeout(4000) }
+    );
+    if (!photosRes.ok) return null;
+    const photosJson = (await photosRes.json()) as {
+      ok?: boolean;
+      result?: { total_count?: number; photos?: Array<Array<{ file_id: string }>> };
+    };
+    const firstPhotoSizes = photosJson.result?.photos?.[0];
+    if (!firstPhotoSizes || firstPhotoSizes.length === 0) return null;
+
+    const bestSize = firstPhotoSizes[firstPhotoSizes.length - 1];
+    const fileRes = await fetch(
+      `https://api.telegram.org/bot${botToken}/getFile?file_id=${encodeURIComponent(bestSize.file_id)}`,
+      { signal: AbortSignal.timeout(4000) }
+    );
+    if (!fileRes.ok) return null;
+    const fileJson = (await fileRes.json()) as { ok?: boolean; result?: { file_path?: string } };
+    const filePath = fileJson.result?.file_path;
+    if (!filePath) return null;
+
+    return await saveRemoteAvatar(`https://api.telegram.org/file/bot${botToken}/${filePath}`);
+  } catch {
+    return null;
+  }
+}
