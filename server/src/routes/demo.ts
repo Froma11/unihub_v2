@@ -1,0 +1,177 @@
+import { FastifyInstance } from 'fastify';
+import { buildDefaultGroupSettings } from '../defaults.js';
+import { getRegionAlertStatus } from '../alerts.js';
+
+export async function demoRoutes(app: FastifyInstance) {
+  app.get('/api/demo', async () => {
+    const settings = buildDefaultGroupSettings('university', {
+      alertRegion: 'м. Київ',
+      subgroups: [
+        { id: 'sub-1', name: '1 підгрупа (Програмування)', shortName: '1 підгрупа' },
+        { id: 'sub-2', name: '2 підгрупа (Кібербезпека)', shortName: '2 підгрупа' },
+      ],
+    });
+
+    return {
+      group: {
+        id: 'demo-group',
+        slug: 'demo-kn24',
+        name: 'КН-24 (Демо)',
+        institutionType: 'university',
+        description: 'Інтерактивна демонстрація простору студентської групи в UniHub v2',
+        inviteCode: 'demo2026',
+        inviteEnabled: true,
+        settings,
+        myRole: 'member',
+        groupTitle: 'Студент (Демо)',
+        selectedSubgroupId: 'sub-1',
+        memberCount: 28,
+      },
+      schedule: [
+        {
+          id: 'demo-mon-1',
+          day: 'mon',
+          slotId: 1,
+          weekType: 'all',
+          name: 'Алгоритми та структури даних',
+          teacher: 'Коваленко О. В.',
+          zoomUrl: 'https://zoom.us/',
+          classroomUrl: 'https://classroom.google.com/',
+          notes: 'Лекція',
+          room: 'Ауд. 304',
+        },
+        {
+          id: 'demo-mon-2',
+          day: 'mon',
+          slotId: 2,
+          weekType: 'all',
+          name: 'Бази даних та PostgreSQL',
+          teacher: 'Мельник І. С.',
+          meetUrl: 'https://meet.google.com/',
+          notes: 'Практика (1 підгрупа)',
+          subgroupId: 'sub-1',
+        },
+        {
+          id: 'demo-tue-1',
+          day: 'tue',
+          slotId: 1,
+          weekType: 'num',
+          name: 'Комп’ютерні мережі',
+          teacher: 'Бондар В. М.',
+          teamsUrl: 'https://teams.microsoft.com/',
+          notes: 'Тільки чисельник',
+        },
+        {
+          id: 'demo-wed-2',
+          day: 'wed',
+          slotId: 2,
+          weekType: 'all',
+          name: 'Веб-розробка (React & TypeScript)',
+          teacher: 'Савченко Д. Р.',
+          zoomUrl: 'https://zoom.us/',
+          notes: 'Лабораторна робота',
+        },
+        {
+          id: 'demo-thu-1',
+          day: 'thu',
+          slotId: 1,
+          weekType: 'all',
+          name: 'Операційні системи',
+          teacher: 'Ткаченко Ю. А.',
+          meetUrl: 'https://meet.google.com/',
+        },
+        {
+          id: 'demo-fri-1',
+          day: 'fri',
+          slotId: 1,
+          weekType: 'all',
+          name: 'Англійська мова за профспрямуванням',
+          teacher: 'Лисенко Н. О.',
+          zoomUrl: 'https://zoom.us/',
+        },
+      ],
+      notes: [
+        {
+          id: 'demo-note-1',
+          authorNickname: 'Староста Олексій',
+          title: 'Доступ до Moodle та Wi-Fi корпусу',
+          content: 'Логін Moodle: корпоративна пошта @edu.ua\nWi-Fi Campus: пароль запитуйте у куратора.',
+          images: [],
+          tag: 'study',
+          color: 'emerald',
+          isPinned: true,
+          updatedAt: new Date().toISOString().slice(0, 10),
+        },
+        {
+          id: 'demo-note-2',
+          authorNickname: 'Марія',
+          title: 'Дедлайни по курсовій роботі',
+          content: '1. Тема та план — до 15 числа\n2. Чернетка схеми БД — до 28 числа\n3. Захист — на сесії.',
+          images: [],
+          tag: 'session',
+          color: 'indigo',
+          isPinned: false,
+          updatedAt: new Date().toISOString().slice(0, 10),
+        },
+      ],
+      contacts: [
+        {
+          id: 'demo-contact-1',
+          name: 'Олексій Шевченко',
+          role: 'Староста групи',
+          category: 'starosta',
+          phone: '+380 67 000 00 01',
+          telegram: '@starosta_demo',
+          isPinned: true,
+        },
+        {
+          id: 'demo-contact-2',
+          name: 'Деканат ФІТ',
+          role: 'Навчальний відділ',
+          category: 'dean',
+          phone: '+380 44 000 00 02',
+          room: 'Корпус 1, каб. 210',
+          isPinned: false,
+        },
+      ],
+      teachers: [
+        {
+          id: 'demo-t-1',
+          name: 'Мельник І. С.',
+          fullName: 'Мельник Ігор Сергійович',
+          department: 'Кафедра програмної інженерії',
+          subjects: ['Бази даних та PostgreSQL'],
+          likes: ['u1', 'u2', 'u3'],
+          dislikes: [],
+          comments: [
+            {
+              id: 'dc-1',
+              authorNickname: 'Дмитро',
+              text: 'Дуже зрозуміло пояснює індекси та RLS!',
+              rating: 'like',
+              createdAt: Date.now() - 86400000,
+            },
+          ],
+        },
+      ],
+      marketplace: [
+        {
+          id: 'demo-m-1',
+          type: 'offer',
+          title: 'Допоможу розібратися з SQL-запитами та нормалізацією',
+          subjects: ['Бази даних та PostgreSQL'],
+          subject: 'Бази даних та PostgreSQL',
+          workType: 'consultation',
+          description: 'Поясню JOIN-и, транзакції та підготовлю до лабораторної.',
+          price: 'Безкоштовно / кава',
+          isNegotiable: true,
+          telegramUsername: 'demo_helper',
+          authorName: 'Андрій',
+          status: 'open',
+          createdAt: Date.now() - 3600000,
+        },
+      ],
+      alerts: getRegionAlertStatus('м. Київ'),
+    };
+  });
+}

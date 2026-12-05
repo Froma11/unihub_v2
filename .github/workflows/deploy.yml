@@ -1,0 +1,68 @@
+name: Deploy UniHub v2 to Contabo VPS
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install, build, and test server
+        working-directory: server
+        run: |
+          npm ci
+          npm run build
+          npm test
+
+      - name: Install and build client
+        working-directory: client
+        run: |
+          npm ci
+          npm run build
+
+      - name: Package release artifacts
+        run: |
+          tar -czf /tmp/client-dist.tar.gz -C client dist
+          tar -czf /tmp/server-release.tar.gz -C server package.json package-lock.json dist migrations
+
+      - name: Upload and restart on VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          source: "/tmp/client-dist.tar.gz,/tmp/server-release.tar.gz"
+          target: "/tmp"
+          strip_components: 1
+
+      - name: Extract, migrate PostgreSQL, and restart API service
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_HOST }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_SSH_KEY }}
+          script: |
+            set -euo pipefail
+            rm -rf /var/www/unihub-v2/client/dist
+            tar -xzf /tmp/client-dist.tar.gz -C /var/www/unihub-v2/client
+            rm -rf /var/www/unihub-v2/server/dist /var/www/unihub-v2/server/migrations
+            tar -xzf /tmp/server-release.tar.gz -C /var/www/unihub-v2/server
+            rm -f /tmp/client-dist.tar.gz /tmp/server-release.tar.gz
+            chmod 755 /var/www/unihub-v2 /var/www/unihub-v2/client /var/www/unihub-v2/client/dist
+            cd /var/www/unihub-v2/server
+            npm ci --omit=dev
+            node dist/migrate.js
+            sudo systemctl restart unihub-v2-api
+            sleep 2
+            curl -sf http://127.0.0.1:5050/api/health

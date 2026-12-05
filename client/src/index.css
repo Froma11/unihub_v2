@@ -1,0 +1,246 @@
+/* Gabarito (Exact Donezo UI font) - Local WOFF2 */
+@font-face {
+  font-family: 'Gabarito';
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url('/fonts/gabarito-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Wix Madefor Display (Modern geometric sans with Cyrillic) - Local WOFF2 */
+@font-face {
+  font-family: 'Wix Madefor Display';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/wix-cyrillic.woff2') format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+
+@font-face {
+  font-family: 'Wix Madefor Display';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url('/fonts/wix-latin.woff2') format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Comfortaa (User's chosen font with full Cyrillic & Latin support - compressed WOFF variable font) */
+@font-face {
+  font-family: 'Comfortaa';
+  src: url('/fonts/comfortaa/Comfortaa-VariableFont_wght.woff') format('woff');
+  font-weight: 300 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* Source Code Pro (Monospace font for schedule time column digits - compressed WOFF variable font) */
+@font-face {
+  font-family: 'Source Code Pro';
+  src: url('/fonts/source-code-pro/SourceCodePro-VariableFont_wght.woff') format('woff');
+  font-weight: 200 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-[#f8fafc] text-slate-800 antialiased font-sans transition-colors duration-200;
+    font-family: 'Roboto', 'Wix Madefor Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+
+  .dark body {
+    background-color: #0b0c0e;
+    color: #f1f5f9;
+  }
+
+  /* Brand Display Font for Headings & Title Accents */
+  h1, h2, .font-display {
+    font-family: 'Comfortaa', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  /* Custom subtle scrollbar */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-300 dark:bg-[#242730] rounded-full hover:bg-slate-400 dark:hover:bg-emerald-500/50;
+  }
+}
+
+.glass-panel {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.dark .glass-panel {
+  background: rgba(18, 19, 22, 0.85);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+/* Digital Clock Blinking Colon Animation (Physical, crisp 1s heartbeat) */
+@keyframes clockPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.2;
+    transform: scale(0.9);
+  }
+}
+
+.animate-clock-pulse {
+  animation: clockPulse 1s ease-in-out infinite;
+  will-change: opacity, transform;
+}
+
+@keyframes pulse-subtle {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+.animate-pulse-subtle {
+  animation: pulse-subtle 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Mac-style Spring Modal Animation (physics spring-like scale & fade, optimized for 60/120 FPS) */
+@keyframes macModalIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.96) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-mac-modal {
+  animation: macModalIn 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+
+/* Mac-style smooth view & tab transitions */
+@keyframes macTabFade {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-mac-tab {
+  animation: macTabFade 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+  transform: translateZ(0);
+}
+
+/* Mobile Bottom Sheet Animations (iOS / Telegram WebApp style spring physics) */
+@keyframes sheetSlideUp {
+  0% {
+    transform: translateY(100%);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes sheetSlideDown {
+  0% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+.animate-sheet-slide-up {
+  animation: sheetSlideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.animate-sheet-slide-down {
+  animation: sheetSlideDown 0.2s cubic-bezier(0.4, 0, 1, 1);
+  will-change: transform, opacity;
+}
+
+/* Avatar frames are rendered using high-performance 60FPS HTML5 Canvas in AvatarFrame.tsx */
+
+
+/* Hardware-Accelerated Animated Graphite Grid Pattern (Pure GPU Compositor) */
+.bg-graphite-grid {
+  background-size: 38px 38px;
+  background-image: 
+    linear-gradient(to right, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    radial-gradient(circle at 1px 1px, rgba(16, 185, 129, 0.22) 1.2px, transparent 1.6px);
+}
+
+@keyframes graphiteGridDrift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-38px, -38px, 0);
+  }
+}
+
+.animate-grid-drift {
+  animation: graphiteGridDrift 24s linear infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-grid-drift {
+    animation: none;
+  }
+}
+
+.bg-radial-graphite-vignette {
+  background: radial-gradient(circle at 50% 25%, transparent 15%, rgba(11, 12, 14, 0.55) 65%, #0b0c0e 95%);
+}
+
+
+/* Hardware-Accelerated Interactive Grid Glow & Ripple */
+.bg-graphite-grid-active {
+  background-size: 38px 38px;
+  background-image: 
+    linear-gradient(to right, rgba(52, 211, 153, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(52, 211, 153, 0.22) 1px, transparent 1px),
+    radial-gradient(circle at 1px 1px, rgba(52, 211, 153, 0.85) 1.5px, transparent 2px);
+}
+
+.interactive-grid-mask {
+  mask-image: radial-gradient(420px circle at var(--spotlight-x, 50vw) var(--spotlight-y, 30vh), black 0%, rgba(0, 0, 0, 0.4) 50%, transparent 80%);
+  -webkit-mask-image: radial-gradient(420px circle at var(--spotlight-x, 50vw) var(--spotlight-y, 30vh), black 0%, rgba(0, 0, 0, 0.4) 50%, transparent 80%);
+}
+
+.bg-gradient-radial {
+  background-image: radial-gradient(circle, var(--tw-gradient-stops));
+}
+

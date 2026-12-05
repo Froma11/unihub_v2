@@ -1,0 +1,742 @@
+import React, { useState } from 'react';
+import { 
+  Calendar, 
+  Plus, 
+  Clock, 
+  Edit3, 
+  Check, 
+  Sparkles,
+  Globe,
+  Lock
+} from 'lucide-react';
+import { SubjectItem, DayOfWeek, TimeSlot, SaturdayConfig, DayTimeSlots, WeekType } from '../types';
+import { TIME_SLOTS, DAYS } from '../utils/scheduleConstants';
+import { SubjectCard } from './SubjectCard';
+import { getDayOfWeekKey, getMappedDayUkrainianLabel, getWeekTypeLabel, getWeekTypeShortLabel } from '../utils/scheduleUtils';
+import { getTimeSlotsForDay } from '../utils/timeSlotUtils';
+import { UseTimezoneReturn } from '../hooks/useTimezone';
+import { haptics } from '../utils/haptics';
+
+interface WeeklyScheduleGridProps {
+  schedule: SubjectItem[];
+  effectiveDate: Date;
+  currentWeekType: 'num' | 'denom';
+  filterWeek: 'current' | 'all' | 'num' | 'denom';
+  setFilterWeek: (filter: 'current' | 'all' | 'num' | 'denom') => void;
+  onEdit: (item: SubjectItem) => void;
+  onAddSlot: (day: DayOfWeek, slotId: number, weekType?: WeekType, electiveId?: string) => void;
+  onClearDay?: (day: DayOfWeek) => void;
+  currentActivePairId?: string;
+  searchQuery?: string;
+  isEditMode: boolean;
+  setIsEditMode: (v: boolean) => void;
+  canEditSchedule?: boolean;
+  timeSlots?: TimeSlot[];
+  dayTimeSlots?: DayTimeSlots;
+  timezone?: UseTimezoneReturn;
+  onOpenTimezoneModal?: () => void;
+  saturdayConfig?: SaturdayConfig;
+  saturdayMappedDay?: DayOfWeek | null;
+  onOpenSaturdayModal?: () => void;
+  onOpenBellsModal?: () => void;
+  isParityEnabled?: boolean;
+  selectedElectiveId?: string;
+  onOpenElectivesModal?: () => void;
+}
+
+export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
+  schedule,
+  effectiveDate,
+  currentWeekType,
+  filterWeek,
+  setFilterWeek,
+  onEdit,
+  onAddSlot,
+  onClearDay,
+  currentActivePairId,
+  searchQuery = '',
+  isEditMode,
+  setIsEditMode,
+  canEditSchedule = false,
+  timeSlots,
+  dayTimeSlots,
+  timezone,
+  onOpenTimezoneModal,
+  saturdayConfig,
+  saturdayMappedDay,
+  onOpenSaturdayModal,
+  onOpenBellsModal,
+  isParityEnabled = true,
+  selectedElectiveId,
+  onOpenElectivesModal,
+}) => {
+  const slots = timeSlots || TIME_SLOTS;
+  const currentDayKey = getDayOfWeekKey(effectiveDate, saturdayConfig);
+  const [showAllWednesdayElectives, setShowAllWednesdayElectives] = useState(false);
+
+  const activeDays = React.useMemo(() => {
+    if (saturdayConfig?.enabled) {
+      return DAYS;
+    }
+    return DAYS.filter(d => d.id !== 'sat');
+  }, [saturdayConfig?.enabled]);
+
+  const [selectedMobileDay, setSelectedMobileDay] = useState<DayOfWeek>(() => {
+    return currentDayKey === 'weekend' ? 'mon' : currentDayKey;
+  });
+  const [mobileViewMode, setMobileViewMode] = useState<'day' | 'grid'>('day');
+
+  // Filter schedule based on week filter, elective filter, and search query
+  const filteredSchedule = React.useMemo(() => {
+    return schedule.filter((item) => {
+      if (!showAllWednesdayElectives && selectedElectiveId && selectedElectiveId !== 'all') {
+        if (item.subgroupId && item.subgroupId !== selectedElectiveId) {
+          return false;
+        }
+      }
+
+      // Week filter (only applied if parity is enabled)
+      if (isParityEnabled) {
+        if (filterWeek === 'current') {
+          if (item.weekType !== 'all' && item.weekType !== currentWeekType) {
+            return false;
+          }
+        } else if (filterWeek === 'num') {
+          if (item.weekType !== 'all' && item.weekType !== 'num') {
+            return false;
+          }
+        } else if (filterWeek === 'denom') {
+          if (item.weekType !== 'all' && item.weekType !== 'denom') {
+            return false;
+          }
+        }
+      }
+
+      // Search filter
+      if (searchQuery.trim()) {
+        const q = searchQuery.toLowerCase();
+        const matchName = item.name.toLowerCase().includes(q);
+        const matchTeacher = item.teacher.toLowerCase().includes(q);
+        const matchNotes = item.notes?.toLowerCase().includes(q);
+        return matchName || matchTeacher || matchNotes;
+      }
+
+      return true;
+    });
+  }, [schedule, filterWeek, currentWeekType, searchQuery, isParityEnabled, showAllWednesdayElectives, selectedElectiveId]);
+
+  return (
+    <div className="space-y-3 sm:space-y-4 md:space-y-6">
+      {/* Header & Controls Bar */}
+      <div className="bg-white dark:bg-surface-dark1/95 backdrop-blur-md p-3.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-card space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="p-2 rounded-xl bg-brand-lightGreen dark:bg-emerald-950/40 text-brand-green shrink-0">
+              <Calendar className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
+                Розклад занять
+              </h2>
+              <p className="hidden sm:block text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Рівномірна сітка занять. Пари строго вирівняні по горизонтальних часових слотах.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {/* Saturday Schedule Settings Button */}
+            {onOpenSaturdayModal && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  onOpenSaturdayModal();
+                }}
+                className={`flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl text-xs font-bold transition-all shadow-xs border cursor-pointer ${
+                  saturdayConfig?.enabled
+                    ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border-amber-500/30 ring-1 ring-amber-500/20'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 border-slate-200 dark:border-slate-700'
+                }`}
+                title="Налаштування навчальної суботи"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span className="hidden sm:inline">Субота:</span>
+                <span>
+                  {saturdayConfig?.enabled
+                    ? (saturdayMappedDay ? getMappedDayUkrainianLabel(saturdayMappedDay) : 'Увімкнено')
+                    : 'Вимкнено'}
+                </span>
+              </button>
+            )}
+
+            {/* Bells Schedule Settings Button */}
+            {onOpenBellsModal && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.light();
+                  onOpenBellsModal();
+                }}
+                className="flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl text-xs font-bold transition-all shadow-xs border bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border-teal-200 dark:border-teal-800 hover:bg-teal-100 dark:hover:bg-teal-900/60 cursor-pointer shrink-0"
+                title="Налаштування розкладу дзвінків та часу пар"
+              >
+                <Clock className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0" />
+                <span className="hidden sm:inline">Час пар</span>
+              </button>
+            )}
+
+            {/* Edit Mode Toggle Button OR Protected Lock Badge */}
+            {canEditSchedule ? (
+              <button
+                onClick={() => {
+                  haptics.medium();
+                  setIsEditMode(!isEditMode);
+                }}
+                className={`flex items-center gap-1.5 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl text-xs font-bold transition-all shadow-xs shrink-0 cursor-pointer ${
+                  isEditMode
+                    ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/20 ring-2 ring-amber-400/40'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-green hover:text-white border border-slate-200 dark:border-slate-700'
+                }`}
+                title="Перемкнути режим редагування предметів та слотів"
+              >
+                {isEditMode ? <Check className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5" />}
+                <span>{isEditMode ? 'Готово' : 'Редагувати'}</span>
+              </button>
+            ) : (
+              <div
+                className="flex items-center gap-1.5 px-3 py-1.5 sm:py-2 rounded-xl sm:rounded-2xl text-xs font-semibold text-slate-400 dark:text-slate-500 bg-slate-100/60 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60 select-none shrink-0"
+                title="Редагування розкладу закріплено за адміністратором та уповноваженими студентами"
+              >
+                <Lock className="w-3.5 h-3.5 opacity-70" />
+                <span className="hidden sm:inline">Розклад захищено</span>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Week Filter Tabs - only shown if parity is enabled */}
+        {isParityEnabled && (
+          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl sm:rounded-2xl text-xs font-semibold overflow-x-auto no-scrollbar">
+            <button
+              onClick={() => {
+                haptics.selection();
+                setFilterWeek('current');
+              }}
+              className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                filterWeek === 'current'
+                  ? 'bg-brand-green text-white shadow-xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Поточний ({getWeekTypeShortLabel(currentWeekType)})
+            </button>
+            <button
+              onClick={() => {
+                haptics.selection();
+                setFilterWeek('all');
+              }}
+              className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                filterWeek === 'all'
+                  ? 'bg-brand-green text-white shadow-xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              Всі пари
+            </button>
+            <button
+              onClick={() => {
+                haptics.selection();
+                setFilterWeek('num');
+              }}
+              className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                filterWeek === 'num'
+                  ? 'bg-brand-green text-white shadow-xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {getWeekTypeLabel('num')}
+            </button>
+            <button
+              onClick={() => {
+                haptics.selection();
+                setFilterWeek('denom');
+              }}
+              className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                filterWeek === 'denom'
+                  ? 'bg-brand-green text-white shadow-xs font-bold'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              {getWeekTypeLabel('denom')}
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Mobile-only Day Selector */}
+      <div className="md:hidden space-y-2">
+        <div className="flex items-center gap-1.5">
+          <div className={`grid ${activeDays.length === 6 ? 'grid-cols-6' : 'grid-cols-5'} gap-1.5 select-none flex-1`}>
+            {activeDays.map((day) => {
+              const isSelected = selectedMobileDay === day.id && mobileViewMode === 'day';
+              const isToday = currentDayKey === day.id;
+
+              return (
+                <button
+                  key={day.id}
+                  onClick={() => {
+                    haptics.selection();
+                    setSelectedMobileDay(day.id);
+                    setMobileViewMode('day');
+                  }}
+                  className={`py-1.5 px-1 rounded-xl flex flex-col items-center justify-center transition-all active:scale-95 border ${
+                    isSelected
+                      ? 'bg-brand-green text-white border-brand-green shadow-xs font-bold'
+                      : isToday
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400/50 text-brand-green dark:text-emerald-300 font-semibold'
+                      : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-medium'
+                  }`}
+                >
+                  <span className="text-xs font-black">{day.shortName}</span>
+                  <span className="text-[8px] opacity-75 truncate max-w-full">
+                    {isToday
+                      ? 'Сьогодні'
+                      : day.id === 'sat'
+                      ? (saturdayMappedDay === 'wed' ? 'за Ср' : saturdayMappedDay === 'thu' ? 'за Чт' : saturdayMappedDay === 'fri' ? 'за Пт' : 'за Пн')
+                      : day.name.slice(0, 3)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Grid view switcher button */}
+          <button
+            onClick={() => {
+              haptics.light();
+              setMobileViewMode(mobileViewMode === 'day' ? 'grid' : 'day');
+            }}
+            className={`py-1.5 px-2.5 rounded-xl border flex flex-col items-center justify-center shrink-0 transition-all text-xs font-semibold ${
+              mobileViewMode === 'grid'
+                ? 'bg-brand-green text-white border-brand-green shadow-xs'
+                : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 text-slate-500 dark:text-slate-400'
+            }`}
+            title={mobileViewMode === 'grid' ? 'Повернутися до перегляду по днях' : 'Переглянути всю сітку (таблицю)'}
+          >
+            <span className="text-sm leading-none">▦</span>
+            <span className="text-[8px] font-bold mt-0.5">Сітка</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Timezone Information Banner - ONLY shown if student is in a different timezone from Kyiv! */}
+      {timezone && timezone.metadata.diffMinutesFromKyiv !== 0 && (
+        <div className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-900 dark:text-amber-200 shadow-xs">
+          <div className="flex items-center gap-2">
+            <Globe className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span className="text-[11px] sm:text-xs">
+              Час адаптовано: <strong>{timezone.metadata.flag} {timezone.metadata.cityName}</strong> ({timezone.metadata.diffLabel})
+            </span>
+          </div>
+          {onOpenTimezoneModal && (
+            <button
+              type="button"
+              onClick={onOpenTimezoneModal}
+              className="text-[11px] font-bold text-brand-green hover:underline cursor-pointer shrink-0"
+            >
+              Змінити
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Mobile Day View (Vertical stack for selected day) */}
+      <div className={`space-y-3 md:hidden ${mobileViewMode === 'day' ? 'block' : 'hidden'}`}>
+        {selectedMobileDay === 'sat' && (
+          <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between gap-2 shadow-xs">
+            <div className="flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              <span>
+                Субота працює за розкладом: <strong>{getMappedDayUkrainianLabel(saturdayMappedDay)}</strong>. Пари дублюються автоматично!
+              </span>
+            </div>
+            {onOpenSaturdayModal && (
+              <button
+                type="button"
+                onClick={onOpenSaturdayModal}
+                className="font-bold underline text-amber-700 dark:text-amber-300 shrink-0 cursor-pointer"
+              >
+                Змінити
+              </button>
+            )}
+          </div>
+        )}
+
+        {schedule.some(s => s.day === selectedMobileDay && s.subgroupId) && (
+          <div className="p-3.5 rounded-2xl bg-purple-50/80 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-800 text-purple-900 dark:text-purple-200 text-xs flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <div className="flex items-center gap-2">
+              <span className="font-bold">Підгрупи:</span>
+              <button
+                type="button"
+                onClick={() => setShowAllWednesdayElectives(!showAllWednesdayElectives)}
+                className={`px-2 py-0.5 rounded-lg font-bold text-[11px] transition-all cursor-pointer ${
+                  showAllWednesdayElectives || !selectedElectiveId || selectedElectiveId === 'all'
+                    ? 'bg-purple-600 text-white'
+                    : 'bg-emerald-600 text-white'
+                }`}
+              >
+                <span>{showAllWednesdayElectives || !selectedElectiveId || selectedElectiveId === 'all' ? 'Всі підгрупи ▾' : 'Моя підгрупа ✓'}</span>
+              </button>
+            </div>
+            {onOpenElectivesModal && (
+              <button
+                type="button"
+                onClick={onOpenElectivesModal}
+                className="text-xs text-purple-600 dark:text-purple-400 font-bold underline cursor-pointer"
+              >
+                Змінити
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* Clear Day banner in Mobile Edit Mode */}
+        {canEditSchedule && isEditMode && onClearDay && (() => {
+          const targetDay = selectedMobileDay === 'sat' ? (saturdayMappedDay || 'wed') : selectedMobileDay;
+          const dayPairsCount = schedule.filter(item => item.day === targetDay).length;
+          if (dayPairsCount === 0) return null;
+          const targetDayName = DAYS.find(d => d.id === targetDay)?.name || targetDay;
+          return (
+            <div className="flex items-center justify-between p-3 rounded-2xl bg-red-50/80 dark:bg-red-950/30 border border-red-200/70 dark:border-red-900/40 shadow-xs">
+              <span className="text-xs text-red-800 dark:text-red-300 font-medium">
+                На цей день є {dayPairsCount} пар
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm(`Ви дійсно бажаєте очистити всі ${dayPairsCount} пар на ${targetDayName}? Усі посилання залишаться збереженими в каталозі предметів.`)) {
+                    onClearDay(targetDay);
+                  }
+                }}
+                className="text-xs font-bold px-3 py-1.5 rounded-xl bg-red-600 hover:bg-red-700 text-white transition-colors shadow-xs"
+              >
+                Очистити {targetDayName}
+              </button>
+            </div>
+          );
+        })()}
+
+        {(() => {
+          const targetDay = selectedMobileDay === 'sat' ? (saturdayMappedDay || 'wed') : selectedMobileDay;
+          const daySlots = getTimeSlotsForDay(targetDay, slots, dayTimeSlots);
+
+          return daySlots.map((slot) => {
+            const slotItems = filteredSchedule.filter(
+              item => item.day === targetDay && item.slotId === slot.id
+            );
+
+          return (
+            <div 
+              key={`mobile-slot-${selectedMobileDay}-${slot.id}`}
+              className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-3.5 shadow-xs"
+            >
+              {/* Pair Time Header */}
+              <div className="flex items-center justify-between pb-2 mb-2.5 border-b border-slate-100 dark:border-slate-800/80">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 text-xs font-bold text-slate-700 dark:text-slate-200">
+                  <span className="font-source font-bold text-brand-green dark:text-emerald-400">
+                    {slot.id}
+                  </span>
+                  <span>пара</span>
+                </div>
+                <div className="font-source text-xs font-semibold text-slate-500 dark:text-slate-400 tracking-wider">
+                  {slot.start} – {slot.end}
+                  {slot.diffMinutes !== undefined && slot.diffMinutes !== 0 && (
+                    <span className="text-[10px] text-brand-green ml-1.5 font-normal">
+                      (Київ: {slot.kyivStart})
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {/* Subject card or Empty Slot */}
+              {slotItems.length > 0 ? (
+                <div className="space-y-2">
+                  {slotItems.map((item) => (
+                    <SubjectCard
+                      key={item.id}
+                      item={item}
+                      slot={slot}
+                      isCurrent={currentDayKey === selectedMobileDay && currentActivePairId === item.id}
+                      onEdit={(item) => canEditSchedule && onEdit(item)}
+                      isEditMode={canEditSchedule && isEditMode}
+                    />
+                  ))}
+                  {canEditSchedule && isEditMode && isParityEnabled && slotItems.length === 1 && slotItems[0].weekType !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const oppositeWeek: WeekType = slotItems[0].weekType === 'num' ? 'denom' : 'num';
+                        onAddSlot(targetDay, slot.id, oppositeWeek, targetDay === 'wed' && selectedElectiveId !== 'all' ? selectedElectiveId : undefined);
+                      }}
+                      className="w-full py-2 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-green hover:bg-emerald-50/20 text-slate-500 hover:text-brand-green text-xs font-bold flex items-center justify-center gap-1.5 transition-all mt-1 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>+ Додати пару ({getWeekTypeLabel(slotItems[0].weekType === 'num' ? 'denom' : 'num')})</span>
+                    </button>
+                  )}
+                </div>
+              ) : (canEditSchedule && isEditMode) ? (
+                <div
+                  onClick={() => {
+                    const preselectedWeek: WeekType = filterWeek === 'num' ? 'num' : filterWeek === 'denom' ? 'denom' : 'all';
+                    onAddSlot(targetDay, slot.id, preselectedWeek, targetDay === 'wed' && selectedElectiveId !== 'all' ? selectedElectiveId : undefined);
+                  }}
+                  className="py-6 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-brand-green flex flex-col items-center justify-center cursor-pointer text-slate-400 hover:text-brand-green transition-all"
+                >
+                  <Plus className="w-5 h-5 mb-1" />
+                  <span className="text-xs font-semibold">+ Додати пару</span>
+                </div>
+              ) : (
+                <div className="py-4 text-center text-xs text-slate-400 dark:text-slate-600 font-medium">
+                  Вільна пара
+                </div>
+              )}
+            </div>
+          );
+        });
+      })()}
+      </div>
+
+      {/* Edit mode alert banner when active */}
+      {canEditSchedule && isEditMode && (
+        <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-xs flex items-center justify-between gap-3 animate-fade-in">
+          <div className="flex items-center gap-2 font-medium">
+            <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+            <span>Режим редагування активний: натискайте на будь-яку картку для зміни або на вільний слот для додавання нової пари.</span>
+          </div>
+          <button
+            onClick={() => setIsEditMode(false)}
+            className="font-bold underline hover:text-amber-900 dark:hover:text-white shrink-0"
+          >
+            Готово
+          </button>
+        </div>
+      )}
+
+      {/* Parallel Synchronized Schedule Grid (Expanded width for full teacher names & buttons) */}
+      <div className={`overflow-x-auto pb-6 ${mobileViewMode === 'day' ? 'hidden md:block' : 'block'}`}>
+        <div className={`${activeDays.length === 6 ? 'min-w-[1680px] grid-cols-[130px_repeat(6,minmax(250px,1fr))]' : 'min-w-[1400px] grid-cols-[130px_repeat(5,minmax(250px,1fr))]'} grid gap-4`}>
+          
+          {/* Top-Left Corner Cell */}
+          <div 
+            onClick={() => onOpenBellsModal?.()}
+            className={`p-3.5 rounded-2xl bg-slate-100/70 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 flex flex-col items-center justify-center text-center transition-all ${
+              onOpenBellsModal ? 'cursor-pointer hover:border-teal-500/60 hover:bg-teal-50/20 group' : ''
+            }`}
+            title={onOpenBellsModal ? "Натисніть для зміни розкладу дзвінків" : undefined}
+          >
+            <Clock className="w-4 h-4 text-brand-green dark:text-emerald-400 mb-1 group-hover:scale-110 transition-transform" />
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400">Час</span>
+          </div>
+
+          {/* Day Headers */}
+          {activeDays.map((day) => {
+            const isToday = currentDayKey === day.id;
+            const hasCustomSlots = dayTimeSlots && dayTimeSlots[day.id] && dayTimeSlots[day.id]!.length > 0;
+
+            return (
+              <div
+                key={day.id}
+                className={`p-3.5 rounded-2xl text-center transition-all ${
+                  isToday 
+                    ? 'bg-brand-green dark:bg-gradient-to-b dark:from-[#0e3d29] dark:to-[#0a2e20] text-white border border-brand-green/80 dark:border-emerald-400/40 shadow-md shadow-brand-green/20 dark:shadow-dark-glow-emerald ring-2 ring-brand-green/30 dark:ring-emerald-400/25' 
+                    : 'bg-white dark:bg-surface-dark1 text-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-white/[0.08]'
+                }`}
+              >
+                <div className="flex items-center justify-center gap-1.5 font-bold text-sm">
+                  <span>{day.name}</span>
+                  {hasCustomSlots && (
+                    <span className={`text-[9px] uppercase font-black px-1.5 py-0.5 rounded-md ${
+                      isToday ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                    }`}>
+                      60 хв
+                    </span>
+                  )}
+                  {isToday && (
+                    <span className="text-[9px] bg-white/20 text-white uppercase font-black px-1.5 py-0.5 rounded-md">
+                      Сьогодні
+                    </span>
+                  )}
+                </div>
+                <div className={`text-[11px] mt-0.5 font-medium ${isToday ? 'text-emerald-100' : 'text-slate-400'}`}>
+                  {day.shortName}
+                </div>
+                {schedule.some(s => s.day === day.id && s.subgroupId) && (
+                  <div className="mt-1.5 flex items-center justify-center gap-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setShowAllWednesdayElectives(!showAllWednesdayElectives);
+                      }}
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-lg transition-all cursor-pointer ${
+                        showAllWednesdayElectives || !selectedElectiveId || selectedElectiveId === 'all'
+                          ? 'bg-purple-600 text-white shadow-2xs'
+                          : isToday
+                          ? 'bg-white/20 text-white hover:bg-white/30'
+                          : 'bg-purple-100 dark:bg-purple-950/60 text-purple-700 dark:text-purple-300 border border-purple-300 dark:border-purple-800'
+                      }`}
+                      title="Перемкнути між вашою підгрупою та всіма"
+                    >
+                      <span>{showAllWednesdayElectives || !selectedElectiveId || selectedElectiveId === 'all' ? 'Всі підгрупи ▾' : 'Моя підгрупа ✓'}</span>
+                    </button>
+                  </div>
+                )}
+                {canEditSchedule && isEditMode && onClearDay && (() => {
+                  const targetDay = day.id === 'sat' ? (saturdayMappedDay || 'wed') : day.id;
+                  const dayPairsCount = schedule.filter(item => item.day === targetDay).length;
+                  if (dayPairsCount === 0) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (window.confirm(`Очистити всі ${dayPairsCount} пар на ${day.name}? Посилання на пари залишаться збереженими в каталозі предметів.`)) {
+                          onClearDay(targetDay);
+                        }
+                      }}
+                      className={`mt-1.5 text-[10px] font-bold px-2 py-0.5 rounded-lg transition-all mx-auto flex items-center justify-center gap-1 cursor-pointer ${
+                        isToday
+                          ? 'bg-red-500/30 text-white hover:bg-red-500/50'
+                          : 'bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 hover:bg-red-100'
+                      }`}
+                      title={`Очистити всі пари на ${day.name}`}
+                    >
+                      <span>Очистити ({dayPairsCount})</span>
+                    </button>
+                  );
+                })()}
+              </div>
+            );
+          })}
+
+          {/* Time Slot Rows (Strictly parallel row alignment) */}
+          {slots.map((slot) => {
+            return (
+              <React.Fragment key={slot.id}>
+                {/* 1. Time Slot Column Cell */}
+                <div 
+                  onClick={() => onOpenBellsModal?.()}
+                  className={`flex flex-col items-center justify-center p-3.5 rounded-2xl bg-white dark:bg-surface-dark1 border border-slate-200/80 dark:border-white/[0.08] text-center shadow-xs h-full min-h-[145px] transition-all ${
+                    onOpenBellsModal ? 'cursor-pointer hover:border-teal-500/60 hover:bg-teal-50/10 group' : ''
+                  }`}
+                  title={onOpenBellsModal ? "Натисніть для зміни розкладу дзвінків" : undefined}
+                >
+                  {/* Pair Number Pill */}
+                  <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-surface-dark2 border border-slate-200/70 dark:border-white/[0.08] mb-2.5 shadow-2xs group-hover:border-teal-400/50 transition-colors">
+                    <span className="font-source font-bold text-sm text-brand-green dark:text-emerald-400">
+                      {slot.id}
+                    </span>
+                    <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      пара
+                    </span>
+                  </div>
+
+                  {/* Time Digits in Source Code Pro */}
+                  <div className="flex flex-col items-center gap-0.5">
+                    <span className="font-source font-bold text-base text-slate-900 dark:text-white tracking-wider">
+                      {slot.start}
+                    </span>
+                    <div className="w-3 h-0.5 rounded-full bg-slate-200 dark:bg-slate-700 my-0.5" />
+                    <span className="font-source font-semibold text-xs text-slate-500 dark:text-slate-400 tracking-wider">
+                      {slot.end}
+                    </span>
+                    {slot.diffMinutes !== undefined && slot.diffMinutes !== 0 && (
+                      <span className="text-[10px] text-brand-green dark:text-emerald-400 font-medium mt-1 font-mono">
+                        Київ {slot.kyivStart}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* 2. Days Cells for this slot */}
+                {activeDays.map((day) => {
+                  const targetDay = day.id === 'sat' ? (saturdayMappedDay || 'wed') : day.id;
+                  const daySlots = getTimeSlotsForDay(targetDay, slots, dayTimeSlots);
+                  const effectiveSlot = daySlots.find(s => s.id === slot.id) || slot;
+                  const slotItems = filteredSchedule.filter(
+                    item => item.day === targetDay && item.slotId === slot.id
+                  );
+                  const isToday = currentDayKey === day.id;
+
+                  return (
+                    <div 
+                      key={`${day.id}-${slot.id}`} 
+                      className={`h-full min-h-[145px] rounded-2xl flex flex-col ${
+                        isToday ? 'p-0.5 rounded-2xl' : ''
+                      }`}
+                    >
+                      {slotItems.length > 0 ? (
+                        <div className="flex flex-col gap-2 h-full">
+                          {slotItems.map((item) => (
+                            <div key={item.id} className="flex-1 h-full">
+                              <SubjectCard
+                                item={item}
+                                slot={effectiveSlot}
+                                isCurrent={isToday && currentActivePairId === item.id}
+                                onEdit={(item) => canEditSchedule && onEdit(item)}
+                                isEditMode={canEditSchedule && isEditMode}
+                              />
+                            </div>
+                          ))}
+                          {canEditSchedule && isEditMode && isParityEnabled && slotItems.length === 1 && slotItems[0].weekType !== 'all' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const oppositeWeek: WeekType = slotItems[0].weekType === 'num' ? 'denom' : 'num';
+                                onAddSlot(targetDay, slot.id, oppositeWeek, targetDay === 'wed' && selectedElectiveId !== 'all' ? selectedElectiveId : undefined);
+                              }}
+                              className="w-full py-1.5 px-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-green hover:bg-emerald-50/20 text-slate-500 hover:text-brand-green text-[10px] font-bold flex items-center justify-center gap-1 transition-all mt-auto cursor-pointer"
+                            >
+                              <Plus className="w-3 h-3" />
+                              <span>+ Додати ({getWeekTypeLabel(slotItems[0].weekType === 'num' ? 'denom' : 'num')})</span>
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        /* Empty Slot - Clean & Parallel */
+                        (canEditSchedule && isEditMode) ? (
+                          <div
+                            onClick={() => {
+                              const preselectedWeek: WeekType = filterWeek === 'num' ? 'num' : filterWeek === 'denom' ? 'denom' : 'all';
+                              onAddSlot(targetDay, slot.id, preselectedWeek, targetDay === 'wed' && selectedElectiveId !== 'all' ? selectedElectiveId : undefined);
+                            }}
+                            className="group h-full min-h-[145px] rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-brand-green/60 dark:hover:border-emerald-500/60 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/20 flex flex-col items-center justify-center cursor-pointer transition-all"
+                            title={`Додати пару на ${day.name}, ${effectiveSlot.label} (${effectiveSlot.start} – ${effectiveSlot.end})`}
+                          >
+                            <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 group-hover:bg-brand-green group-hover:text-white flex items-center justify-center text-slate-400 transition-colors mb-1.5">
+                              <Plus className="w-4 h-4" />
+                            </div>
+                            <span className="text-[11px] font-semibold text-slate-400 group-hover:text-brand-green transition-colors">
+                              + Додати пару
+                            </span>
+                          </div>
+                        ) : (
+                          /* Non-edit mode: subtle, quiet empty space keeping row height uniform */
+                          <div className="h-full min-h-[145px] rounded-2xl border border-dashed border-slate-200/50 dark:border-slate-800/40 bg-slate-50/30 dark:bg-slate-900/20 flex items-center justify-center text-slate-300 dark:text-slate-700/60 select-none">
+                            <span className="text-xs font-light tracking-wide">—</span>
+                          </div>
+                        )
+                      )}
+                    </div>
+                  );
+                })}
+              </React.Fragment>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};

@@ -1,0 +1,288 @@
+import React, { useState } from 'react';
+import { 
+  LayoutGrid, 
+  CalendarDays, 
+  Link2, 
+  BookMarked, 
+  Settings, 
+  User, 
+  Menu, 
+  X, 
+  GraduationCap, 
+  ShoppingBag,
+  ChevronRight
+} from 'lucide-react';
+import { ActiveTab } from '../types';
+import { haptics } from '../utils/haptics';
+import { BottomSheetModal } from './BottomSheetModal';
+
+interface MobileBottomNavProps {
+  activeTab: ActiveTab;
+  setActiveTab: (tab: ActiveTab) => void;
+  features?: { teachers?: boolean; marketplace?: boolean; notes?: boolean };
+}
+
+export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
+  activeTab,
+  setActiveTab,
+  features = { teachers: true, marketplace: true, notes: true },
+}) => {
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+
+  // 4 Primary bottom bar buttons
+  const primaryTabs = [
+    {
+      id: 'dashboard' as ActiveTab,
+      label: 'Сьогодні',
+      icon: LayoutGrid,
+    },
+    {
+      id: 'schedule' as ActiveTab,
+      label: 'Розклад',
+      icon: CalendarDays,
+    },
+    // Center Menu button is inserted between index 1 and 2
+    {
+      id: 'links' as ActiveTab,
+      label: 'Zoom',
+      icon: Link2,
+    },
+    {
+      id: 'profile' as ActiveTab,
+      label: 'Профіль',
+      icon: User,
+    },
+  ];
+
+  // Secondary items shown inside the slide-up drawer menu
+  const drawerItems = [
+    ...(features.teachers !== false ? [
+      {
+        id: 'teachers' as ActiveTab,
+        label: 'Викладачі',
+        description: 'Профілі, оцінки, відгуки та контакти',
+        icon: GraduationCap,
+        color: 'from-emerald-500 to-teal-600',
+        textColor: 'text-emerald-500 dark:text-emerald-400',
+        bgSoft: 'bg-emerald-500/10 dark:bg-emerald-500/20',
+      }
+    ] : []),
+    ...(features.marketplace !== false ? [
+      {
+        id: 'marketplace' as ActiveTab,
+        label: 'Біржа робіт',
+        description: 'Замовлення та допомога з роботами',
+        icon: ShoppingBag,
+        color: 'from-amber-500 to-orange-600',
+        textColor: 'text-amber-500 dark:text-amber-400',
+        bgSoft: 'bg-amber-500/10 dark:bg-amber-500/20',
+      }
+    ] : []),
+    ...(features.notes !== false ? [
+      {
+        id: 'notes' as ActiveTab,
+        label: 'Замітки та контакти',
+        description: 'Важливі контакти одногрупників та нотатки',
+        icon: BookMarked,
+        color: 'from-indigo-500 to-purple-600',
+        textColor: 'text-indigo-500 dark:text-indigo-400',
+        bgSoft: 'bg-indigo-500/10 dark:bg-indigo-500/20',
+      }
+    ] : []),
+    {
+      id: 'settings' as ActiveTab,
+      label: 'Налаштування',
+      description: 'Учасники, ролі, дзвінки, модулі та інвайт',
+      icon: Settings,
+      color: 'from-slate-600 to-slate-800',
+      textColor: 'text-slate-500 dark:text-slate-400',
+      bgSoft: 'bg-slate-500/10 dark:bg-slate-500/20',
+    },
+  ];
+
+  const isDrawerTabActive = drawerItems.some(item => item.id === activeTab);
+
+  const handleSelectTab = (tabId: ActiveTab) => {
+    haptics.selection();
+    setActiveTab(tabId);
+    setIsMenuOpen(false);
+  };
+
+  return (
+    <>
+      {/* 1. Mobile Bottom Navigation Bar */}
+      <nav 
+        aria-label="Mobile Navigation"
+        className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-2 py-1.5 flex items-center justify-around md:hidden shadow-2xl transition-colors"
+        style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 8px), 8px)' }}
+      >
+        {/* Left 2 Buttons: Сьогодні & Розклад */}
+        {primaryTabs.slice(0, 2).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleSelectTab(tab.id)}
+              className={`flex flex-col items-center justify-center flex-1 py-1 rounded-2xl transition-all select-none active:scale-90 ${
+                isActive
+                  ? 'text-brand-green dark:text-emerald-400 font-bold'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
+              }`}
+            >
+              <div className={`relative p-1 rounded-xl transition-colors ${
+                isActive ? 'bg-emerald-50 dark:bg-emerald-950/60' : ''
+              }`}>
+                <Icon className="w-5 h-5" />
+                {isActive && (
+                  <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-brand-green dark:bg-emerald-400" />
+                )}
+              </div>
+              <span className="text-[10px] mt-0.5 tracking-tight font-comfortaa leading-none whitespace-nowrap">
+                {tab.label}
+              </span>
+            </button>
+          );
+        })}
+
+        {/* Center: Hamburger Menu Button (3 Horizontal Stripes) */}
+        <div className="flex-1 flex justify-center">
+          <button
+            type="button"
+            onClick={() => {
+              haptics.light();
+              setIsMenuOpen(prev => !prev);
+            }}
+            className={`relative flex flex-col items-center justify-center active:scale-90 transition-all select-none ${
+              isDrawerTabActive || isMenuOpen
+                ? 'text-brand-green dark:text-emerald-400 font-bold'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+            title="Інші розділи"
+          >
+            <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shadow-md transition-all ${
+              isDrawerTabActive || isMenuOpen
+                ? 'bg-gradient-to-br from-brand-green to-emerald-600 text-white shadow-brand-green/30 ring-2 ring-brand-green/30'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-slate-700/80'
+            }`}>
+              {isMenuOpen ? (
+                <X className="w-5 h-5" />
+              ) : (
+                <Menu className="w-5 h-5" />
+              )}
+            </div>
+            <span className="text-[10px] mt-0.5 tracking-tight font-comfortaa leading-none whitespace-nowrap">
+              Меню
+            </span>
+          </button>
+        </div>
+
+        {/* Right 2 Buttons: Zoom & Профіль */}
+        {primaryTabs.slice(2).map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => handleSelectTab(tab.id)}
+              className={`flex flex-col items-center justify-center flex-1 py-1 rounded-2xl transition-all select-none active:scale-90 ${
+                isActive
+                  ? 'text-brand-green dark:text-emerald-400 font-bold'
+                  : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium'
+              }`}
+            >
+              <div className={`relative p-1 rounded-xl transition-colors ${
+                isActive ? 'bg-emerald-50 dark:bg-emerald-950/60' : ''
+              }`}>
+                <Icon className="w-5 h-5" />
+                {isActive && (
+                  <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-brand-green dark:bg-emerald-400" />
+                )}
+              </div>
+              <span className="text-[10px] mt-0.5 tracking-tight font-comfortaa leading-none whitespace-nowrap">
+                {tab.label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
+      {/* 2. Slide-up Drawer Sheet for Secondary Tabs */}
+      <BottomSheetModal
+        isOpen={isMenuOpen}
+        onClose={() => setIsMenuOpen(false)}
+        maxWidthClass="max-w-md"
+        zIndexClass="z-[110]"
+        ariaLabel="Розділи UniHub"
+      >
+        <div className="p-5 space-y-4 max-h-[82vh] overflow-y-auto">
+          {/* Sheet Header */}
+          <div data-sheet-header="true" className="flex items-center justify-between pb-1 select-none">
+            <div>
+              <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
+                Розділи UniHub
+              </h3>
+              <p className="text-xs text-slate-400">
+                Швидкий перехід до додаткових вкладок
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsMenuOpen(false)}
+              className="p-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {/* Menu Items Grid */}
+          <div className="space-y-2.5">
+            {drawerItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelectTab(item.id)}
+                  className={`w-full p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between gap-3 active:scale-98 ${
+                    isActive
+                      ? 'border-brand-green/80 bg-brand-lightGreen/60 dark:bg-emerald-950/40 shadow-xs'
+                      : 'border-slate-200/70 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className={`w-11 h-11 rounded-2xl flex items-center justify-center shrink-0 ${item.bgSoft} ${item.textColor} shadow-xs`}>
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className={`text-sm font-extrabold truncate ${
+                          isActive ? 'text-brand-green dark:text-emerald-400' : 'text-slate-900 dark:text-white'
+                        }`}>
+                          {item.label}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400 truncate mt-0.5">
+                        {item.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-slate-400 shrink-0">
+                    <ChevronRight className="w-4 h-4" />
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </BottomSheetModal>
+    </>
+  );
+};
