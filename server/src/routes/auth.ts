@@ -175,11 +175,13 @@ function verifyTelegramWebAppInitData(initData: string, botToken: string): {
 
 export async function authRoutes(app: FastifyInstance) {
   app.get('/api/auth/providers', async () => {
+    const botId = hasTelegramAuth ? config.telegramBotToken.split(':')[0] || null : null;
     return {
       email: true,
       google: hasGoogleAuth,
       telegram: hasTelegramAuth,
       telegramBotUsername: hasTelegramAuth ? config.telegramBotUsername : null,
+      telegramBotId: botId,
     };
   });
 

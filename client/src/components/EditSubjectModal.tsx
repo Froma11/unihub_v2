@@ -6,7 +6,7 @@ import {
   User, 
   Trash2, 
   ExternalLink, 
-  Sparkles,
+  RefreshCw,
   Check,
   Copy,
   Plus
@@ -635,7 +635,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
 
           {/* Auto-sync hint */}
           <div className="p-3 rounded-xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-200/60 dark:border-emerald-800 text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-emerald-600 shrink-0" />
+            <RefreshCw className="w-4 h-4 text-emerald-600 shrink-0" />
             <span>
               {otherOccurrences.length > 0
                 ? applyToAll

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Globe, Check, Sparkles, Clock, X, Compass } from 'lucide-react';
+import { Globe, Check, Clock, X, Compass } from 'lucide-react';
 import { POPULAR_TIMEZONES } from '../utils/timezoneUtils';
 import { UseTimezoneReturn } from '../hooks/useTimezone';
 import { BottomSheetModal } from './BottomSheetModal';
@@ -128,7 +128,7 @@ export const TimezoneSelectorModal: React.FC<TimezoneSelectorModalProps> = ({
                 <div>
                   <div className="text-xs font-bold flex items-center gap-1.5">
                     <span>Автоматично за пристроєм</span>
-                    <Sparkles className="w-3 h-3 text-amber-500" />
+                    <Compass className="w-3 h-3 text-amber-500" />
                   </div>
                   <div className="text-[11px] text-slate-500 dark:text-slate-400">
                     Системний пояс: {systemTimeZone}

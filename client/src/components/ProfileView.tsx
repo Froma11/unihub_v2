@@ -7,7 +7,6 @@ import {
   Check,
   LogOut,
   Shield,
-  Sparkles,
   Award,
   MousePointerClick,
   StickyNote,
@@ -323,7 +322,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Award className="w-3.5 h-3.5" />
                 <span>{f.label}</span>
               </button>
             ))}

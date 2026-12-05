@@ -5,7 +5,6 @@ import {
   Clock, 
   Edit3, 
   Check, 
-  Sparkles,
   Globe,
   Lock
 } from 'lucide-react';
@@ -160,7 +159,7 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                 }`}
                 title="Налаштування навчальної суботи"
               >
-                <Sparkles className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <Calendar className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                 <span className="hidden sm:inline">Субота:</span>
                 <span>
                   {saturdayConfig?.enabled
@@ -356,7 +355,7 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
         {selectedMobileDay === 'sat' && (
           <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between gap-2 shadow-xs">
             <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-amber-500 shrink-0" />
+              <Calendar className="w-4 h-4 text-amber-500 shrink-0" />
               <span>
                 Субота працює за розкладом: <strong>{getMappedDayUkrainianLabel(saturdayMappedDay)}</strong>. Пари дублюються автоматично!
               </span>

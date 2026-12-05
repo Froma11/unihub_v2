@@ -7,7 +7,7 @@ import {
   Check, 
   Copy, 
   MapPin, 
-  Sparkles, 
+  Coffee, 
   Info, 
   Clock,
   CheckCircle2
@@ -62,7 +62,7 @@ export const SubjectCard: React.FC<SubjectCardProps> = ({
         }`}
       >
         <div className="w-9 h-9 rounded-xl bg-emerald-500/10 flex items-center justify-center mb-2">
-          <Sparkles className="w-5 h-5 text-emerald-500" />
+          <Coffee className="w-5 h-5 text-emerald-500" />
         </div>
         <span className="font-bold text-slate-800 dark:text-slate-200 text-sm">{item.name}</span>
         <span className="text-xs text-slate-400 dark:text-slate-500 mt-1">{item.notes || 'Пар немає'}</span>

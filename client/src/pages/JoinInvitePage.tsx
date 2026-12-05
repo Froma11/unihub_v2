@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { Users, ArrowRight, Sparkles, AlertCircle, CheckCircle2, GraduationCap } from 'lucide-react';
+import { Users, ArrowRight, UserPlus, AlertCircle, CheckCircle2, GraduationCap } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import { InvitePreview } from '../types';
 import { useAuth } from '../context/AuthContext';
@@ -67,7 +67,7 @@ export const JoinInvitePage: React.FC = () => {
           <div className="space-y-5">
             <div>
               <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold mb-2">
-                <Sparkles className="w-3.5 h-3.5" />
+                <UserPlus className="w-3.5 h-3.5" />
                 <span>Запрошення у простір UniHub</span>
               </div>
               <h1 className="text-2xl font-black text-slate-900 dark:text-white">{invite.name}</h1>

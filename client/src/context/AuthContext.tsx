@@ -28,6 +28,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     google: false,
     telegram: false,
     telegramBotUsername: null,
+    telegramBotId: null,
   });
   const [isLoading, setIsLoading] = useState(true);
 
@@ -54,6 +55,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             google: false,
             telegram: false,
             telegramBotUsername: null,
+            telegramBotId: null,
           })),
           apiRequest<{ user: AuthUser | null; groups: GroupSummary[] }>('/api/auth/me').catch(() => ({
             user: null,

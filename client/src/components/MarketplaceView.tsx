@@ -11,7 +11,7 @@ import {
   Trash2, 
   CheckCircle2, 
   X, 
-  Sparkles, 
+  Award, 
   BookOpen,
   Plus,
   RotateCcw,
@@ -527,7 +527,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     <div className="flex items-center gap-2 shrink-0">
                       {isAuthor && (
                         <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-[10px] tracking-wide shadow-xs flex items-center gap-1 animate-pulse-subtle">
-                          <Sparkles className="w-3 h-3" />
+                          <Award className="w-3 h-3" />
                           <span>Ваше</span>
                         </span>
                       )}
@@ -1030,7 +1030,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   (isRegistered && currentUserNickname && viewingDetailItem.authorName && viewingDetailItem.authorName === currentUserNickname && !viewingDetailItem.authorName.includes('Студент'))
                 ) && (
                   <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-[11px] tracking-wide shadow-xs flex items-center gap-1">
-                    <Sparkles className="w-3.5 h-3.5" />
+                    <Award className="w-3.5 h-3.5" />
                     <span>Ваше оголошення</span>
                   </span>
                 )}

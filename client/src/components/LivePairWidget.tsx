@@ -6,7 +6,7 @@ import {
   User, 
   Edit3, 
   ExternalLink, 
-  Sparkles, 
+  Zap, 
   Coffee, 
   CheckCircle2, 
   Copy,
@@ -344,7 +344,7 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
                 <div className="w-full max-w-sm p-5 rounded-3xl bg-black/20 border border-white/10 backdrop-blur-md space-y-3">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                      <Zap className="w-3.5 h-3.5 text-amber-400" />
                       <span>Фінал дня</span>
                     </span>
                     <span className="px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-200 font-bold text-[11px] border border-amber-400/30">
@@ -601,7 +601,7 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
 
               <div>
                 <div className="text-xs font-semibold text-emerald-300/80 uppercase tracking-wider mb-1 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  <Clock className="w-3.5 h-3.5 text-amber-300" />
                   <span>Сьогодні перша пара</span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white leading-snug">
@@ -810,7 +810,7 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
 
       <div className="relative z-10 flex items-center gap-5">
         <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-brand-green dark:bg-white/10 dark:text-emerald-300 dark:border dark:border-white/15 flex items-center justify-center shrink-0 backdrop-blur-md shadow-inner">
-          {state === 'weekend' ? <Sparkles className="w-7 h-7" /> : <CheckCircle2 className="w-7 h-7" />}
+          {state === 'weekend' ? <Coffee className="w-7 h-7" /> : <CheckCircle2 className="w-7 h-7" />}
         </div>
         <div>
           <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-400/20 border border-emerald-200 dark:border-emerald-400/30 text-emerald-800 dark:text-emerald-300 text-[11px] font-bold uppercase tracking-wider mb-1.5 backdrop-blur-md">

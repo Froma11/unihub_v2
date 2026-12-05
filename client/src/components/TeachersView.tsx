@@ -8,7 +8,7 @@ import {
   Send, 
   Phone, 
   MapPin, 
-  Sparkles, 
+  Award, 
   Search, 
   ArrowLeft, 
   Edit3, 
@@ -706,7 +706,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-card space-y-3">
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2.5">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-amber-500" />
+                  <Award className="w-4 h-4 text-amber-500" />
                   <span>Поради та особливості пар</span>
                 </h3>
                 <button
@@ -753,7 +753,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
 
                 <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 text-xs space-y-1.5 text-slate-700 dark:text-slate-200">
                   <div className="font-bold text-[11px] text-brand-green dark:text-emerald-400 uppercase tracking-wide flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5" />
+                    <GraduationCap className="w-3.5 h-3.5" />
                     <span>Де і як створити профіль:</span>
                   </div>
                   <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1 pt-0.5">

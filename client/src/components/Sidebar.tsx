@@ -16,7 +16,6 @@ import {
   Users,
   Sun,
   Moon,
-  Sparkles,
 } from 'lucide-react';
 import { ActiveTab, AuthUser, GroupSummary } from '../types';
 
@@ -115,7 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             title="До списку просторів"
           >
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-green to-emerald-700 text-white flex items-center justify-center shadow-md shadow-brand-green/25 shrink-0">
-              <Sparkles className="w-5 h-5" />
+              <GraduationCap className="w-5 h-5" />
             </div>
             <div className="min-w-0">
               <div className="text-sm font-black tracking-tight text-slate-900 dark:text-white leading-none">

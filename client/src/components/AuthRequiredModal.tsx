@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldAlert, UserPlus, ArrowRight, X, Sparkles } from 'lucide-react';
+import { ShieldAlert, UserPlus, ArrowRight, X, ShieldCheck } from 'lucide-react';
 import { BottomSheetModal } from './BottomSheetModal';
 
 interface AuthRequiredModalProps {
@@ -67,7 +67,7 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
         {/* Where and How instructions */}
         <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 text-xs">
           <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 text-xs">
-            <Sparkles className="w-3.5 h-3.5 text-brand-green" />
+            <ShieldCheck className="w-3.5 h-3.5 text-brand-green" />
             <span>Де і як створити профіль:</span>
           </div>
 

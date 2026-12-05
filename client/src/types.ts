@@ -332,4 +332,5 @@ export interface AuthProviders {
   google: boolean;
   telegram: boolean;
   telegramBotUsername: string | null;
+  telegramBotId?: string | null;
 }

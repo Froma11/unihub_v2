@@ -45,6 +45,7 @@ import { OnlineUsersModal } from './OnlineUsersModal';
 import { ViewStudentProfileModal } from './ViewStudentProfileModal';
 import { useAirAlert } from '../hooks/useAirAlert';
 import { useTimezone } from '../hooks/useTimezone';
+import { useTheme } from '../hooks/useTheme';
 import { useClassNotifications } from '../hooks/useClassNotifications';
 import {
   calculateCurrentWeekType,
@@ -147,23 +148,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   actions,
 }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
-  const [darkMode, setDarkMode] = useState<boolean>(() => {
-    try {
-      const saved = localStorage.getItem('unihub_v2_theme');
-      if (saved === 'dark') return true;
-      if (saved === 'light') return false;
-      return window.matchMedia?.('(prefers-color-scheme: dark)').matches || false;
-    } catch {
-      return false;
-    }
-  });
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
-    try {
-      localStorage.setItem('unihub_v2_theme', darkMode ? 'dark' : 'light');
-    } catch {}
-  }, [darkMode]);
+  const { darkMode, setDarkMode } = useTheme();
 
   // Live clock + optional time simulation
   const [nowMs, setNowMs] = useState<number>(() => Date.now());

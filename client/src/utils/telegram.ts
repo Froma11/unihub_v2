@@ -14,6 +14,12 @@ declare global {
         isExpanded?: boolean;
         viewportHeight?: number;
       };
+      Login?: {
+        auth: (
+          options: { bot_id: string | number; request_access?: string; lang?: string },
+          callback: (user: Record<string, unknown> | false) => void
+        ) => void;
+      };
     };
   }
 }

@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Sparkles,
   Plus,
   Users,
   ArrowRight,
@@ -11,7 +10,10 @@ import {
   KeyRound,
   GraduationCap,
   ChevronLeft,
+  Sun,
+  Moon,
 } from 'lucide-react';
+import { useTheme } from '../hooks/useTheme';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../api/client';
 import { GroupSummary, InstitutionType } from '../types';
@@ -28,6 +30,7 @@ const FALLBACK_REGIONS = [
 export const WorkspacesPage: React.FC = () => {
   const navigate = useNavigate();
   const { user, groups, isLoading, refreshMe, logout } = useAuth();
+  const { darkMode, toggleDarkMode } = useTheme();
 
   const [joinInput, setJoinInput] = useState('');
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -144,7 +147,7 @@ export const WorkspacesPage: React.FC = () => {
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <Link to="/" className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-green to-emerald-700 text-white flex items-center justify-center">
-              <Sparkles className="w-5 h-5" />
+              <GraduationCap className="w-5 h-5" />
             </div>
             <span className="font-black text-base">
               UniHub <span className="text-brand-green">2.0</span>
@@ -152,6 +155,14 @@ export const WorkspacesPage: React.FC = () => {
           </Link>
 
           <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={toggleDarkMode}
+              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white transition-colors"
+              title={darkMode ? 'Світла тема' : 'Темна тема'}
+            >
+              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
             <span className="text-xs font-bold text-slate-600 dark:text-slate-300 hidden sm:inline">
               {user.nickname}
             </span>
