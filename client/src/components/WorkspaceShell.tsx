@@ -23,7 +23,6 @@ import {
   WeekType,
 } from '../types';
 import { InteractiveBackgroundGrid } from './InteractiveBackgroundGrid';
-import { AirAlertBanner } from './AirAlertBanner';
 import { NotificationToast } from './NotificationToast';
 import { TopNavbar } from './TopNavbar';
 import { Sidebar } from './Sidebar';
@@ -331,8 +330,6 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F14] text-slate-900 dark:text-slate-100 font-comfortaa flex flex-col relative">
       <InteractiveBackgroundGrid darkMode={darkMode} />
 
-      {features.airAlerts !== false && <AirAlertBanner alertState={alertState} />}
-
       <NotificationToast notification={notifications.activeToast} onDismiss={notifications.dismissToast} />
 
       {isDemo && (
@@ -359,8 +356,6 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           isDemo={isDemo}
           onlineCount={onlineCount}
           onOpenOnlineModal={() => setIsOnlineOpen(true)}
-          isDark={darkMode}
-          onToggleTheme={() => setDarkMode((d) => !d)}
         />
 
         <div className="flex-1 min-w-0 flex flex-col min-h-[calc(100vh-2rem)]">
