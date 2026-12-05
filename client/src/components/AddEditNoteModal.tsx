@@ -5,13 +5,14 @@ import {
   Tag, 
   Pin, 
   Check, 
-  Image as ImageIcon,
   UploadCloud,
   Plus,
   Loader2,
-  ZoomIn
+  ZoomIn,
+  Paperclip,
+  FileText
 } from 'lucide-react';
-import { ImportantNote, NoteTag, NoteColor } from '../types';
+import { ImportantNote, NoteAttachment, NoteTag, NoteColor } from '../types';
 import { compressImageFile } from '../utils/imageUtils';
 import { BottomSheetModal } from './BottomSheetModal';
 
@@ -19,7 +20,7 @@ interface AddEditNoteModalProps {
   isOpen: boolean;
   onClose: () => void;
   noteToEdit: ImportantNote | null;
-  onSave: (note: ImportantNote | Omit<ImportantNote, 'id' | 'updatedAt'>) => void;
+  onSave: (note: ImportantNote | Omit<ImportantNote, 'id' | 'updatedAt'>) => void | Promise<unknown>;
   groupId?: string;
 }
 
@@ -40,7 +41,14 @@ const COLOR_OPTIONS: { id: NoteColor; label: string; bgClass: string; borderClas
   { id: 'rose', label: 'Рожевий', bgClass: 'bg-rose-500', borderClass: 'border-rose-500' },
 ];
 
-const MAX_IMAGES_COUNT = 10;
+const MAX_ATTACHMENTS_COUNT = 10;
+const MAX_SINGLE_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+function formatFileSize(bytes: number): string {
+  if (!bytes || bytes < 1024) return `${bytes || 0} Б`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} КБ`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} МБ`;
+}
 
 export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
   isOpen,
@@ -54,12 +62,16 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
   const [color, setColor] = useState<NoteColor>('emerald');
   const [content, setContent] = useState('');
   const [images, setImages] = useState<string[]>([]);
+  const [attachments, setAttachments] = useState<NoteAttachment[]>([]);
   const [isPinned, setIsPinned] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const totalAttachments = images.length + attachments.length;
 
   useEffect(() => {
     if (noteToEdit) {
@@ -68,6 +80,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
       setColor(noteToEdit.color || 'emerald');
       setContent(noteToEdit.content);
       setImages(noteToEdit.images ? [...noteToEdit.images] : []);
+      setAttachments(noteToEdit.attachments ? [...noteToEdit.attachments] : []);
       setIsPinned(!!noteToEdit.isPinned);
     } else {
       setTitle('');
@@ -75,58 +88,93 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
       setColor('emerald');
       setContent('');
       setImages([]);
+      setAttachments([]);
       setIsPinned(false);
     }
+    setSubmitError(null);
     setPreviewImage(null);
   }, [noteToEdit, isOpen]);
 
-  // Process files (compress & add to state)
+  // Process any files (images compressed to gallery, other files uploaded as raw binary)
   const processAndAddFiles = async (files: FileList | File[]) => {
-    const validFiles: File[] = [];
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      if (file.type.startsWith('image/')) {
-        validFiles.push(file);
-      }
-    }
+    const fileList = Array.from(files);
+    if (fileList.length === 0) return;
 
-    if (validFiles.length === 0) return;
-
-    if (images.length + validFiles.length > MAX_IMAGES_COUNT) {
-      alert(`Максимально можна прикріпити ${MAX_IMAGES_COUNT} фотографій до однієї замітки.`);
+    if (totalAttachments + fileList.length > MAX_ATTACHMENTS_COUNT) {
+      setSubmitError(`Максимум ${MAX_ATTACHMENTS_COUNT} файлів у одній замітці (зараз: ${totalAttachments}).`);
       return;
     }
 
+    if (!groupId || groupId === 'demo-group') {
+      setSubmitError('Завантаження файлів доступне лише в реальному просторі групи.');
+      return;
+    }
+
+    setSubmitError(null);
     setIsProcessing(true);
     try {
-      const savedList: string[] = [];
-      for (const file of validFiles) {
-        const compressed = await compressImageFile(file, 1400, 1400, 0.8);
-        if (!groupId || groupId === 'demo-group') {
-          alert('Завантаження фото доступне лише в реальному просторі групи.');
+      const savedImages: string[] = [];
+      const savedFiles: NoteAttachment[] = [];
+
+      for (const file of fileList) {
+        if (file.size === 0) {
+          setSubmitError(`Файл "${file.name}" порожній.`);
           continue;
         }
-        try {
-          const res = await fetch(`/api/groups/${groupId}/uploads`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            credentials: 'include',
-            body: JSON.stringify({ image: compressed }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (res.ok && data?.url) {
-            savedList.push(data.url);
-          } else {
-            alert(data?.error || 'Не вдалося завантажити фото');
+        if (file.size > MAX_SINGLE_FILE_BYTES) {
+          setSubmitError(`Файл "${file.name}" завеликий (макс. 10 МБ).`);
+          continue;
+        }
+
+        const isRasterImage =
+          file.type === 'image/jpeg' ||
+          file.type === 'image/png' ||
+          file.type === 'image/webp';
+
+        if (isRasterImage) {
+          try {
+            const compressed = await compressImageFile(file, 1400, 1400, 0.8);
+            const res = await fetch(`/api/groups/${groupId}/uploads`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              credentials: 'include',
+              body: JSON.stringify({ image: compressed }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data?.url) {
+              savedImages.push(data.url);
+              continue;
+            }
+            setSubmitError(data?.error || `Не вдалося завантажити "${file.name}"`);
+            continue;
+          } catch {
+            // Fall through to generic file upload if image compression fails
           }
-        } catch {
-          alert('Помилка з’єднання при завантаженні фото');
+        }
+
+        const res = await fetch(`/api/groups/${groupId}/uploads/file`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-File-Name': encodeURIComponent(file.name),
+            'X-File-Type': file.type || 'application/octet-stream',
+          },
+          credentials: 'include',
+          body: file,
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.attachment?.url) {
+          savedFiles.push(data.attachment);
+        } else {
+          setSubmitError(data?.error || `Не вдалося завантажити "${file.name}"`);
         }
       }
-      setImages((prev) => [...prev, ...savedList]);
+
+      if (savedImages.length > 0) setImages((prev) => [...prev, ...savedImages]);
+      if (savedFiles.length > 0) setAttachments((prev) => [...prev, ...savedFiles]);
     } catch (err) {
-      console.error('Error processing images:', err);
-      alert('Не вдалося обробити деякі фотографії.');
+      console.error('Error processing files:', err);
+      setSubmitError('Помилка з’єднання при завантаженні файлів.');
     } finally {
       setIsProcessing(false);
       if (fileInputRef.current) {
@@ -160,7 +208,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
 
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
-  }, [isOpen, images]);
+  }, [isOpen, images.length, attachments.length, groupId]);
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -199,6 +247,19 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
     setImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
   };
 
+  const handleRemoveAttachment = (indexToRemove: number) => {
+    const att = attachments[indexToRemove];
+    if (att?.url && att.url.startsWith('/api/uploads/') && groupId && groupId !== 'demo-group') {
+      fetch(`/api/groups/${groupId}/uploads/delete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ url: att.url }),
+      }).catch(() => {});
+    }
+    setAttachments((prev) => prev.filter((_, idx) => idx !== indexToRemove));
+  };
+
   // Close on Escape key
   useEffect(() => {
     if (!isOpen) return;
@@ -217,15 +278,15 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!title.trim() && !content.trim() && images.length === 0) {
-      alert('Будь ласка, вкажіть заголовок, зміст або прикріпіть хоча б одне фото');
+    if (!title.trim() && !content.trim() && totalAttachments === 0) {
+      setSubmitError('Вкажіть заголовок, зміст або прикріпіть хоча б один файл');
       return;
     }
 
     if (!title.trim()) {
-      alert('Будь ласка, вкажіть заголовок замітки');
+      setSubmitError('Будь ласка, вкажіть заголовок замітки');
       return;
     }
 
@@ -234,21 +295,30 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
       tag,
       color,
       content: content.trim(),
-      images: images.length > 0 ? images : undefined,
+      images,
+      attachments,
       isPinned,
     };
 
-    if (noteToEdit) {
-      onSave({
-        ...payload,
-        id: noteToEdit.id,
-        updatedAt: noteToEdit.updatedAt,
-      });
-    } else {
-      onSave(payload);
+    setIsSaving(true);
+    setSubmitError(null);
+    try {
+      if (noteToEdit) {
+        await Promise.resolve(
+          onSave({
+            ...noteToEdit,
+            ...payload,
+          })
+        );
+      } else {
+        await Promise.resolve(onSave(payload));
+      }
+      onClose();
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Не вдалося зберегти замітку');
+    } finally {
+      setIsSaving(false);
     }
-
-    onClose();
   };
 
   return (
@@ -282,7 +352,12 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
         </div>
 
         {/* Scrollable Form Body */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto flex-1">
+        <form onSubmit={(e) => void handleSubmit(e)} className="p-5 space-y-4 overflow-y-auto flex-1">
+          {submitError && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 text-xs font-semibold text-rose-500">
+              {submitError}
+            </div>
+          )}
           
           {/* Title */}
           <div>
@@ -355,29 +430,26 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
             </div>
           </div>
 
-          {/* PHOTOS ATTACHMENT SECTION */}
-          <div className="space-y-2 pt-1">
-            <div className="flex items-center justify-between">
+          {/* FILES & PHOTOS ATTACHMENT SECTION */}
+          <div className="space-y-2.5 pt-1">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <ImageIcon className="w-4 h-4 text-brand-green" />
-                <span>Фотографії до замітки</span>
-                {images.length > 0 && (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold">
-                    {images.length} / {MAX_IMAGES_COUNT}
-                  </span>
-                )}
+                <Paperclip className="w-4 h-4 text-brand-green" />
+                <span>Файли та фото до замітки</span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold">
+                  {totalAttachments} / {MAX_ATTACHMENTS_COUNT}
+                </span>
               </label>
 
               <span className="text-[11px] text-slate-400">
-                Можна вставити через Ctrl+V
+                Будь-які файли до 10 МБ • Ctrl+V для скріншотів
               </span>
             </div>
 
-            {/* Hidden file input */}
+            {/* Hidden file input (any file types) */}
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
               multiple
               onChange={handleFileChange}
               className="hidden"
@@ -397,26 +469,63 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
               {isProcessing ? (
                 <div className="flex items-center justify-center gap-2 py-3 text-brand-green">
                   <Loader2 className="w-5 h-5 animate-spin" />
-                  <span className="text-xs font-semibold">Оптимізація та стиснення фото...</span>
+                  <span className="text-xs font-semibold">Завантаження та обробка файлів...</span>
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center gap-2 py-1">
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-brand-green dark:hover:border-brand-green text-slate-800 dark:text-slate-200 text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all"
-                    >
-                      <UploadCloud className="w-4 h-4 text-brand-green" />
-                      <span>Обрати фотографії з пристрою</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    disabled={totalAttachments >= MAX_ATTACHMENTS_COUNT}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-brand-green dark:hover:border-brand-green text-slate-800 dark:text-slate-200 text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all disabled:opacity-40 cursor-pointer"
+                  >
+                    <UploadCloud className="w-4 h-4 text-brand-green" />
+                    <span>
+                      {totalAttachments >= MAX_ATTACHMENTS_COUNT
+                        ? 'Досягнуто ліміту 10 файлів'
+                        : 'Прикріпити файли або фото'}
+                    </span>
+                  </button>
                   <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                    Перетягніть файли сюди, сфотографуйте дошку або натисніть Ctrl+V для вставки скріншота
+                    Перетягніть PDF, DOCX, архіви, фото чи код сюди (до {MAX_ATTACHMENTS_COUNT} файлів, до 10 МБ кожен)
                   </p>
                 </div>
               )}
             </div>
+
+            {/* Attached Non-Image Files List */}
+            {attachments.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {attachments.map((att, idx) => (
+                  <div
+                    key={`${att.url}-${idx}`}
+                    className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 min-w-0"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <div className="w-8 h-8 rounded-lg bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate" title={att.name}>
+                          {att.name}
+                        </div>
+                        <div className="text-[10px] text-slate-400">
+                          {formatFileSize(att.size)}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveAttachment(idx)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 transition-colors shrink-0"
+                      title="Видалити файл"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Images Grid Preview */}
             {images.length > 0 && (
@@ -463,12 +572,12 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
                 ))}
 
                 {/* Quick Add More Tile if not full */}
-                {images.length < MAX_IMAGES_COUNT && (
+                {totalAttachments < MAX_ATTACHMENTS_COUNT && (
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     className="aspect-square rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-brand-green dark:hover:border-emerald-500 bg-slate-50/50 dark:bg-slate-800/30 flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-brand-green transition-all"
-                    title="Додати ще фото"
+                    title="Додати ще файли"
                   >
                     <Plus className="w-5 h-5" />
                     <span className="text-[10px] font-bold">Додати</span>
@@ -504,11 +613,11 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
             </button>
             <button
               type="submit"
-              disabled={isProcessing}
+              disabled={isProcessing || isSaving}
               className="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-brand-green hover:bg-emerald-700 transition-colors flex items-center gap-1.5 shadow-sm shadow-brand-green/20 disabled:opacity-50"
             >
               <Check className="w-4 h-4" />
-              <span>{noteToEdit ? 'Зберегти зміни' : 'Створити замітку'}</span>
+              <span>{isSaving ? 'Збереження...' : noteToEdit ? 'Зберегти зміни' : 'Створити замітку'}</span>
             </button>
           </div>
 

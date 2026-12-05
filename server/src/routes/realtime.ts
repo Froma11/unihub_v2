@@ -3,7 +3,7 @@ import { FastifyInstance } from 'fastify';
 import { requireGroupRole } from '../auth/rbac.js';
 import { getAvailableRegions, getDistrictsByRegion, getRegionAlertStatus } from '../alerts.js';
 import { realtimeHub } from '../sse.js';
-import { resolveSafeUploadPath } from '../uploads.js';
+import { isInlineImageExtension, resolveSafeUploadPath } from '../uploads.js';
 
 export async function realtimeRoutes(app: FastifyInstance) {
   // Public air alert regions & status
@@ -19,9 +19,10 @@ export async function realtimeRoutes(app: FastifyInstance) {
     return getRegionAlertStatus(q.region, q.district);
   });
 
-  // Safe uploaded image serving
+  // Safe uploaded image & attachment serving
   app.get('/api/uploads/:scope/:filename', async (req, reply) => {
     const { scope, filename } = req.params as { scope: string; filename: string };
+    const { name, download } = req.query as { name?: string; download?: string };
     const fullPath = resolveSafeUploadPath(scope, filename);
     if (!fullPath) {
       return reply.code(400).send({ error: 'Невірний шлях файлу' });
@@ -29,10 +30,30 @@ export async function realtimeRoutes(app: FastifyInstance) {
 
     try {
       const buf = await fs.readFile(fullPath);
-      const ext = filename.split('.').pop()?.toLowerCase();
-      const ct = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
-      reply.header('Content-Type', ct);
+      const ext = filename.split('.').pop()?.toLowerCase() || '';
+      const forceDownload = download === '1' || !isInlineImageExtension(filename);
+
+      reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Cache-Control', 'public, max-age=31536000, immutable');
+
+      if (!forceDownload) {
+        const ct =
+          ext === 'png'
+            ? 'image/png'
+            : ext === 'webp'
+              ? 'image/webp'
+              : ext === 'gif'
+                ? 'image/gif'
+                : 'image/jpeg';
+        reply.header('Content-Type', ct);
+      } else {
+        const cleanDownloadName = (name || filename).replace(/[\r\n"/\\<>]/g, '_').slice(0, 180) || filename;
+        reply.header('Content-Type', 'application/octet-stream');
+        reply.header(
+          'Content-Disposition',
+          `attachment; filename="file.${ext || 'bin'}"; filename*=UTF-8''${encodeURIComponent(cleanDownloadName)}`
+        );
+      }
       return reply.send(buf);
     } catch {
       return reply.code(404).send({ error: 'Файл не знайдено' });

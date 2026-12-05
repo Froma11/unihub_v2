@@ -129,6 +129,9 @@ export const GroupWorkspacePage: React.FC = () => {
     onUpdateListing: (id, updates) => groupData.updateListing(id, updates),
     onDeleteListing: (id) => groupData.deleteListing(id),
     onToggleListingStatus: (id, nextStatus) => groupData.toggleListingStatus(id, nextStatus),
+    onCreateAnnouncement: (data) => groupData.createAnnouncement(data),
+    onUpdateAnnouncement: (id, updates) => groupData.updateAnnouncement(id, updates),
+    onDeleteAnnouncement: (id) => groupData.deleteAnnouncement(id),
     onUpdateProfile: (updates) => updateProfile(updates),
     onUploadAvatar: (dataUrl) => uploadAvatar(dataUrl),
     onClearAvatar: () => clearAvatar(),
@@ -148,6 +151,7 @@ export const GroupWorkspacePage: React.FC = () => {
       contacts={groupData.contacts}
       teachers={groupData.teachers}
       marketplace={groupData.marketplace}
+      announcements={groupData.announcements}
       user={user}
       liveTimeSpentSeconds={liveTimeSpentSeconds}
       onlinePeers={onlinePeers}

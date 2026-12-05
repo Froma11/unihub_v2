@@ -2,10 +2,12 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ActiveTab,
+  AnnouncementPriority,
   AuthUser,
   AvatarFrameType,
   DayOfWeek,
   DayTimeSlots,
+  GroupAnnouncement,
   GroupMember,
   GroupRole,
   GroupSettings,
@@ -33,6 +35,7 @@ import { LinksDirectory } from './LinksDirectory';
 import { NotesView } from './NotesView';
 import { TeachersView } from './TeachersView';
 import { MarketplaceView } from './MarketplaceView';
+import { AnnouncementsView } from './AnnouncementsView';
 import { ProfileView } from './ProfileView';
 import { SettingsView } from './SettingsView';
 import { AddSubjectModal } from './AddSubjectModal';
@@ -103,6 +106,17 @@ export interface WorkspaceActions {
   onUpdateListing: (id: string, updates: Partial<MarketplaceItem>) => Promise<void>;
   onDeleteListing: (id: string) => Promise<void>;
   onToggleListingStatus: (id: string, nextStatus?: MarketplaceStatus) => Promise<void>;
+  onCreateAnnouncement: (data: {
+    title: string;
+    content: string;
+    priority: AnnouncementPriority;
+    isPinned: boolean;
+  }) => Promise<void>;
+  onUpdateAnnouncement: (
+    id: string,
+    updates: Partial<{ title: string; content: string; priority: AnnouncementPriority; isPinned: boolean }>
+  ) => Promise<void>;
+  onDeleteAnnouncement: (id: string) => Promise<void>;
   onUpdateProfile: (updates: { nickname?: string; avatarFrame?: AvatarFrameType }) => Promise<void>;
   onUploadAvatar: (dataUrl: string) => Promise<string>;
   onClearAvatar: () => Promise<void>;
@@ -118,6 +132,7 @@ interface WorkspaceShellProps {
   contacts: ImportantContact[];
   teachers: TeacherProfile[];
   marketplace: MarketplaceItem[];
+  announcements: GroupAnnouncement[];
   user: AuthUser | null;
   liveTimeSpentSeconds?: number;
   onlinePeers: OnlinePeer[];
@@ -138,6 +153,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   contacts,
   teachers,
   marketplace,
+  announcements,
   user,
   liveTimeSpentSeconds,
   onlinePeers,
@@ -392,8 +408,9 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                 onNavigateLinks={() => setActiveTab('links')}
                 onNavigateNotes={features.notes !== false ? () => setActiveTab('notes') : undefined}
                 onNavigateTeachers={features.teachers !== false ? () => setActiveTab('teachers') : undefined}
-                onNavigateMarketplace={features.marketplace !== false ? () => setActiveTab('marketplace') : undefined}
-                marketplaceItems={marketplace}
+                onNavigateAnnouncements={() => setActiveTab('announcements')}
+                announcements={announcements}
+                canManageAnnouncements={canModerate}
                 onQuickSimulate={handleQuickSimulate}
                 isSimulating={simulatedTimeOffset !== null}
                 onResetSimulate={() => setSimulatedTimeOffset(null)}
@@ -409,7 +426,16 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                 onOpenElectivesModal={() => setActiveTab('profile')}
                 selectedElectiveName={selectedSubgroupObj?.name}
                 selectedElectiveId={selectedSubgroupId}
-                showMarketplace={features.marketplace !== false}
+              />
+            </div>
+
+            <div className={activeTab === 'announcements' ? 'block' : 'hidden'}>
+              <AnnouncementsView
+                announcements={announcements}
+                canManage={canModerate}
+                onCreateAnnouncement={actions.onCreateAnnouncement}
+                onUpdateAnnouncement={actions.onUpdateAnnouncement}
+                onDeleteAnnouncement={actions.onDeleteAnnouncement}
               />
             </div>
 

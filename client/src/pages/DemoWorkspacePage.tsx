@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
 import { apiRequest } from '../api/client';
 import {
+  GroupAnnouncement,
   GroupMember,
   GroupSummary,
   ImportantContact,
@@ -20,6 +21,7 @@ interface DemoPayload {
   contacts: ImportantContact[];
   teachers: TeacherProfile[];
   marketplace: MarketplaceItem[];
+  announcements?: GroupAnnouncement[];
   members: GroupMember[];
 }
 
@@ -31,6 +33,7 @@ export const DemoWorkspacePage: React.FC = () => {
   const [contacts, setContacts] = useState<ImportantContact[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
   const [marketplace, setMarketplace] = useState<MarketplaceItem[]>([]);
+  const [announcements, setAnnouncements] = useState<GroupAnnouncement[]>([]);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -43,6 +46,7 @@ export const DemoWorkspacePage: React.FC = () => {
         setContacts(res.contacts || []);
         setTeachers(res.teachers || []);
         setMarketplace(res.marketplace || []);
+        setAnnouncements(res.announcements || []);
         setMembers(res.members || []);
       })
       .finally(() => setLoading(false));
@@ -211,6 +215,26 @@ export const DemoWorkspacePage: React.FC = () => {
         )
       );
     },
+    onCreateAnnouncement: async (data) => {
+      setAnnouncements((prev) => [
+        {
+          id: `demo-ann-${Date.now()}`,
+          authorNickname: 'Гість (Демо)',
+          ...data,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+        },
+        ...prev,
+      ]);
+    },
+    onUpdateAnnouncement: async (id, updates) => {
+      setAnnouncements((prev) =>
+        prev.map((a) => (a.id === id ? { ...a, ...updates, updatedAt: Date.now() } : a))
+      );
+    },
+    onDeleteAnnouncement: async (id) => {
+      setAnnouncements((prev) => prev.filter((a) => a.id !== id));
+    },
     onUpdateProfile: async () => {},
     onUploadAvatar: async () => '',
     onClearAvatar: async () => {},
@@ -227,6 +251,7 @@ export const DemoWorkspacePage: React.FC = () => {
       contacts={contacts}
       teachers={teachers}
       marketplace={marketplace}
+      announcements={announcements}
       user={null}
       onlinePeers={[]}
       onlineCount={members.length || 3}

@@ -4,7 +4,50 @@ import crypto from 'node:crypto';
 import { config } from './config.js';
 
 const SCOPE_REGEX = /^(avatars|[0-9a-f-]{36})$/i;
-const FILENAME_REGEX = /^[a-z0-9_-]+\.(jpg|png|webp)$/i;
+const FILENAME_REGEX = /^[a-z0-9_-]+(?:\.[a-z0-9]{1,12})?$/i;
+const INLINE_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif']);
+
+export function isInlineImageExtension(filename: string): boolean {
+  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  return INLINE_IMAGE_EXTS.has(ext);
+}
+
+export function extractSafeFileExtension(originalName: string): string {
+  const base = path.basename(originalName || '');
+  const dotIdx = base.lastIndexOf('.');
+  if (dotIdx <= 0) return '';
+  const rawExt = base.slice(dotIdx + 1).toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!rawExt || rawExt.length > 12) return '';
+  return `.${rawExt}`;
+}
+
+export async function saveUploadedFileBuffer(
+  scope: string,
+  buffer: Buffer,
+  originalName: string,
+  maxBytes = 10 * 1024 * 1024
+): Promise<string> {
+  if (!SCOPE_REGEX.test(scope)) {
+    throw new Error('Invalid upload scope');
+  }
+  if (!buffer || buffer.length === 0) {
+    throw new Error('Порожній файл не можна завантажити');
+  }
+  if (buffer.length > maxBytes) {
+    const maxMb = Math.round((maxBytes / (1024 * 1024)) * 10) / 10;
+    throw new Error(`Розмір файлу перевищує ліміт ${maxMb} МБ`);
+  }
+
+  const ext = extractSafeFileExtension(originalName);
+  const dir = path.join(config.uploadDir, scope);
+  await fs.mkdir(dir, { recursive: true });
+
+  const filename = `${Date.now()}_${crypto.randomBytes(6).toString('hex')}${ext}`;
+  const fullPath = path.join(dir, filename);
+  await fs.writeFile(fullPath, buffer);
+
+  return `/api/uploads/${scope}/${filename}`;
+}
 
 export async function saveBase64Image(
   scope: string,

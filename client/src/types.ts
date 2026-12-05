@@ -95,6 +95,7 @@ export interface ActiveClassInfo {
 
 export type ActiveTab =
   | 'dashboard'
+  | 'announcements'
   | 'schedule'
   | 'links'
   | 'notes'
@@ -180,8 +181,29 @@ export interface ImportantContact {
   isPinned?: boolean;
 }
 
+export type AnnouncementPriority = 'normal' | 'important' | 'urgent';
+
+export interface GroupAnnouncement {
+  id: string;
+  authorId?: string;
+  authorNickname: string;
+  title: string;
+  content: string;
+  priority: AnnouncementPriority;
+  isPinned: boolean;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export type NoteTag = 'study' | 'finance' | 'dorm' | 'session' | 'general';
 export type NoteColor = 'emerald' | 'indigo' | 'amber' | 'rose' | 'sky' | 'purple';
+
+export interface NoteAttachment {
+  url: string;
+  name: string;
+  size: number;
+  mimeType: string;
+}
 
 export interface ImportantNote {
   id: string;
@@ -190,6 +212,7 @@ export interface ImportantNote {
   title: string;
   content: string;
   images?: string[];
+  attachments?: NoteAttachment[];
   tag: NoteTag;
   color?: NoteColor;
   isPinned?: boolean;

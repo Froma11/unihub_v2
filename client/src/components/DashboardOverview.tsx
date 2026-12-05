@@ -2,15 +2,14 @@ import React, { useState } from 'react';
 import { 
   Video, 
   Calendar, 
-  Clock, 
-  Globe, 
+  Globe,
   ChevronRight,
-  ShoppingBag,
+  Megaphone,
+  Pin,
   Plus,
-  Send,
   X
 } from 'lucide-react';
-import { SubjectItem, ActiveClassInfo, TimeSlot, DayOfWeek, SaturdayConfig, MarketplaceItem } from '../types';
+import { SubjectItem, ActiveClassInfo, TimeSlot, DayOfWeek, SaturdayConfig, GroupAnnouncement } from '../types';
 import { TIME_SLOTS } from '../utils/scheduleConstants';
 import { getDayOfWeekKey, getMappedDayUkrainianLabel, getWeekTypeLabel } from '../utils/scheduleUtils';
 import { LivePairWidget } from './LivePairWidget';
@@ -18,7 +17,6 @@ import { TodayTimeline } from './TodayTimeline';
 import { BottomSheetModal } from './BottomSheetModal';
 import { UseTimezoneReturn } from '../hooks/useTimezone';
 import { haptics } from '../utils/haptics';
-import { openTelegramChat } from '../utils/telegram';
 
 interface DashboardOverviewProps {
   schedule: SubjectItem[];
@@ -30,8 +28,9 @@ interface DashboardOverviewProps {
   onNavigateLinks: () => void;
   onNavigateNotes?: () => void;
   onNavigateTeachers?: () => void;
-  onNavigateMarketplace?: () => void;
-  marketplaceItems?: MarketplaceItem[];
+  onNavigateAnnouncements?: () => void;
+  announcements?: GroupAnnouncement[];
+  canManageAnnouncements?: boolean;
   onQuickSimulate: (time: string) => void;
   isSimulating: boolean;
   onResetSimulate: () => void;
@@ -47,7 +46,6 @@ interface DashboardOverviewProps {
   onOpenElectivesModal?: () => void;
   selectedElectiveName?: string;
   selectedElectiveId?: string;
-  showMarketplace?: boolean;
 }
 
 function formatRelativeTimeUk(timestamp: number): string {
@@ -70,10 +68,11 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onEditSubject,
   onViewAllWeek,
   onNavigateLinks,
-  onNavigateNotes,
-  onNavigateTeachers,
-  onNavigateMarketplace,
-  marketplaceItems = [],
+  onNavigateNotes: _onNavigateNotes,
+  onNavigateTeachers: _onNavigateTeachers,
+  onNavigateAnnouncements,
+  announcements = [],
+  canManageAnnouncements = false,
   onQuickSimulate,
   isSimulating,
   onResetSimulate,
@@ -89,7 +88,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onOpenElectivesModal,
   selectedElectiveName,
   selectedElectiveId,
-  showMarketplace = true,
 }) => {
   const currentDayKey = getDayOfWeekKey(effectiveDate, saturdayConfig);
   const targetDay =
@@ -98,18 +96,18 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       : currentDayKey;
   const slots = timeSlots || TIME_SLOTS;
 
-  const [selectedMarketplaceItem, setSelectedMarketplaceItem] = useState<MarketplaceItem | null>(null);
+  const [selectedAnnouncement, setSelectedAnnouncement] = useState<GroupAnnouncement | null>(null);
 
-  // Active marketplace listings sorted by newest first
-  const activeMarketplaceItems = React.useMemo(() => {
-    return (marketplaceItems || [])
-      .filter(item => item.status === 'open')
-      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }, [marketplaceItems]);
+  const sortedAnnouncements = React.useMemo(() => {
+    return [...(announcements || [])].sort((a, b) => {
+      if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+  }, [announcements]);
 
-  const recentMarketplaceItems = React.useMemo(() => {
-    return activeMarketplaceItems.slice(0, 2);
-  }, [activeMarketplaceItems]);
+  const recentAnnouncements = React.useMemo(() => {
+    return sortedAnnouncements.slice(0, 3);
+  }, [sortedAnnouncements]);
 
   // Today's classes count
   const todayClasses = React.useMemo(() => {
@@ -233,115 +231,119 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
 
         {/* ================= RIGHT SIDEBAR COLUMN (35% on desktop) ================= */}
-        <div className="xl:col-span-4 space-y-5 w-full">
+        <div className="xl:col-span-4 space-y-5 w-full min-w-0">
           
-          {/* 1. Student Marketplace Recent Listings Widget (Replaces redundant Next Class card) */}
-          {showMarketplace && (
-            <div className="rounded-3xl bg-white dark:bg-surface-dark1 border border-slate-200/80 dark:border-white/[0.08] p-5 sm:p-6 shadow-card space-y-4">
-              {/* Header */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-                    <ShoppingBag className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                      Біржа робіт
-                    </h4>
-                    <span className="text-[10px] font-bold text-slate-400">
-                      Всього оголошень: <strong className="text-amber-600 dark:text-amber-400 font-mono">{activeMarketplaceItems.length}</strong>
-                    </span>
-                  </div>
+          {/* 1. Group Announcements Widget */}
+          <div className="rounded-3xl bg-white dark:bg-surface-dark1 border border-slate-200/80 dark:border-white/[0.08] p-5 sm:p-6 shadow-card space-y-4 min-w-0 overflow-hidden">
+            {/* Header */}
+            <div className="flex items-center justify-between gap-2 min-w-0">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-brand-green dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Megaphone className="w-4 h-4" />
                 </div>
-
-                {onNavigateMarketplace && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      haptics.selection();
-                      onNavigateMarketplace();
-                    }}
-                    className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 flex items-center gap-0.5 transition-colors cursor-pointer"
-                  >
-                    <span>Усі оголошення</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-                )}
+                <div className="min-w-0">
+                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-800 dark:text-slate-200 truncate">
+                    Оголошення
+                  </h4>
+                  <span className="text-[10px] font-bold text-slate-400">
+                    Усього: <strong className="text-brand-green dark:text-emerald-400 font-mono">{sortedAnnouncements.length}</strong>
+                  </span>
+                </div>
               </div>
 
-              {/* Top 2 Latest Listings */}
-              {recentMarketplaceItems.length > 0 ? (
-                <div className="space-y-2.5 pt-1">
-                  {recentMarketplaceItems.map((item) => (
+              {onNavigateAnnouncements && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptics.selection();
+                    onNavigateAnnouncements();
+                  }}
+                  className="text-xs font-bold text-brand-green dark:text-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300 flex items-center gap-0.5 transition-colors cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <span>Усі оголошення</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
+            {recentAnnouncements.length > 0 ? (
+              <div className="space-y-2.5 pt-1 min-w-0">
+                {recentAnnouncements.map((item) => {
+                  const badgeCls =
+                    item.priority === 'urgent'
+                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/25'
+                      : item.priority === 'important'
+                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/25';
+                  const priorityLabel =
+                    item.priority === 'urgent' ? 'Терміново' : item.priority === 'important' ? 'Важливо' : 'Оголошення';
+
+                  return (
                     <div
                       key={item.id}
                       onClick={() => {
                         haptics.selection();
-                        setSelectedMarketplaceItem(item);
+                        setSelectedAnnouncement(item);
                       }}
-                      className="p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/60 dark:bg-surface-dark2 hover:border-amber-500/50 hover:bg-amber-50/20 dark:hover:bg-surface-dark3 transition-all cursor-pointer group space-y-2 active:scale-[0.99]"
+                      className="p-3 sm:p-3.5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] bg-slate-50/60 dark:bg-surface-dark2 hover:border-brand-green/50 hover:bg-emerald-50/20 dark:hover:bg-surface-dark3 transition-all cursor-pointer group space-y-1.5 min-w-0 overflow-hidden active:scale-[0.99]"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wide flex items-center gap-1 ${
-                          item.type === 'order'
-                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25'
-                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25'
-                        }`}>
-                          <span>{item.type === 'order' ? '🙋‍♂️ Шукаю' : '💼 Послуга'}</span>
-                        </span>
-
-                        <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                          {item.isNegotiable ? 'Договірна' : item.price ? `${item.price} грн` : 'Договірна'}
+                      <div className="flex items-center justify-between gap-2 min-w-0">
+                        <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                          <span className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase tracking-wide border ${badgeCls}`}>
+                            {priorityLabel}
+                          </span>
+                          {item.isPinned && (
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                              <Pin className="w-2.5 h-2.5" />
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
+                          {formatRelativeTimeUk(item.createdAt)}
                         </span>
                       </div>
 
-                      <h5 className="text-xs font-black text-slate-900 dark:text-white line-clamp-2 leading-snug group-hover:text-amber-600 dark:group-hover:text-amber-400 transition-colors">
+                      <h5 className="text-xs font-black text-slate-900 dark:text-white line-clamp-2 break-words [overflow-wrap:anywhere] leading-snug group-hover:text-brand-green dark:group-hover:text-emerald-400 transition-colors">
                         {item.title}
                       </h5>
 
-                      <div className="flex items-center justify-between text-[10px] text-slate-400 pt-0.5">
-                        <span className="truncate max-w-[140px] font-medium">
-                          {item.authorName || 'Анонімно'}
-                        </span>
-                        {item.deadline ? (
-                          <span className="flex items-center gap-1 text-slate-500 dark:text-slate-400 font-medium">
-                            <Clock className="w-3 h-3 text-amber-500" />
-                            <span className="truncate max-w-[100px]">{item.deadline}</span>
-                          </span>
-                        ) : (
-                          <span className="text-slate-400">
-                            {formatRelativeTimeUk(item.createdAt)}
-                          </span>
-                        )}
+                      {item.content && (
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2 break-words [overflow-wrap:anywhere] leading-relaxed">
+                          {item.content}
+                        </p>
+                      )}
+
+                      <div className="text-[10px] text-slate-400 font-medium truncate">
+                        {item.authorNickname}
                       </div>
                     </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="py-6 px-4 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
-                  <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                    Поки що немає нових оголошень
-                  </p>
-                  <p className="text-[11px] text-slate-400">
-                    Потрібна допомога з лабораторною чи розрахунковою?
-                  </p>
-                  {onNavigateMarketplace && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        haptics.selection();
-                        onNavigateMarketplace();
-                      }}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 text-xs font-bold transition-all cursor-pointer"
-                    >
-                      <Plus className="w-3 h-3" />
-                      <span>Створити оголошення</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="py-6 px-4 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                  Поки що немає оголошень
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  Тут з’являться важливі повідомлення від старости та модераторів
+                </p>
+                {canManageAnnouncements && onNavigateAnnouncements && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      haptics.selection();
+                      onNavigateAnnouncements();
+                    }}
+                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-all cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Створити оголошення</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* 2. Today's Summary & Progress Card */}
           <div className="rounded-3xl bg-white dark:bg-surface-dark1 border border-slate-200/80 dark:border-white/[0.08] p-5 sm:p-6 shadow-card space-y-4">
@@ -418,112 +420,71 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
 
       </div>
 
-      {/* Listing Detail Bottom Sheet inside Dashboard */}
+      {/* Full Announcement Bottom Sheet Modal */}
       <BottomSheetModal
-        isOpen={Boolean(selectedMarketplaceItem)}
-        onClose={() => setSelectedMarketplaceItem(null)}
+        isOpen={Boolean(selectedAnnouncement)}
+        onClose={() => setSelectedAnnouncement(null)}
         maxWidthClass="max-w-xl"
         zIndexClass="z-[140]"
-        ariaLabel="Деталі оголошення з біржі"
+        ariaLabel="Деталі оголошення"
       >
-        {selectedMarketplaceItem && (
-          <div className="p-6 sm:p-7 space-y-5 max-h-[85vh] overflow-y-auto">
-            {/* Modal Header */}
-            <div data-sheet-header="true" className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5 select-none">
+        {selectedAnnouncement && (
+          <div className="p-6 sm:p-7 space-y-4 max-h-[85vh] overflow-y-auto min-w-0">
+            <div data-sheet-header="true" className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3.5 select-none gap-2">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className={`inline-flex items-center gap-1 px-3 py-1 rounded-xl text-xs font-extrabold uppercase tracking-wide border ${
-                  selectedMarketplaceItem.type === 'order'
+                  selectedAnnouncement.priority === 'urgent'
+                    ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/60'
+                    : selectedAnnouncement.priority === 'important'
                     ? 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/60'
                     : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60'
                 }`}>
-                  <span>{selectedMarketplaceItem.type === 'order' ? '🙋‍♂️ Шукаю виконавця' : '💼 Пропоную послуги'}</span>
+                  {selectedAnnouncement.priority === 'urgent' ? 'Терміново' : selectedAnnouncement.priority === 'important' ? 'Важливо' : 'Оголошення'}
                 </span>
-                <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 text-xs font-bold">
-                  {selectedMarketplaceItem.workType}
-                </span>
+                {selectedAnnouncement.isPinned && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                    <Pin className="w-3 h-3" /> Закріплено
+                  </span>
+                )}
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedMarketplaceItem(null)}
-                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                onClick={() => setSelectedAnnouncement(null)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            {/* Title & Status */}
-            <div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white leading-tight">
-                {selectedMarketplaceItem.title}
-              </h2>
+            <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug break-words [overflow-wrap:anywhere]">
+              {selectedAnnouncement.title}
+            </h2>
+
+            {selectedAnnouncement.content && (
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
+                {selectedAnnouncement.content}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <span className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                {selectedAnnouncement.authorNickname}
+              </span>
+              <span className="shrink-0">{formatRelativeTimeUk(selectedAnnouncement.createdAt)}</span>
             </div>
 
-            {/* Price & Deadline Cards */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="p-3.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-emerald-600 dark:text-emerald-400 block mb-1">
-                  Вартість
-                </span>
-                <div className="text-base sm:text-lg font-black text-emerald-700 dark:text-emerald-300">
-                  {selectedMarketplaceItem.isNegotiable
-                    ? 'Договірна'
-                    : selectedMarketplaceItem.price
-                    ? `${selectedMarketplaceItem.price} грн`
-                    : 'Договірна'}
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800">
-                <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block mb-1">
-                  Термін (дедлайн)
-                </span>
-                <div className="text-base sm:text-lg font-black text-slate-900 dark:text-white truncate">
-                  {selectedMarketplaceItem.deadline || 'Не вказано'}
-                </div>
-              </div>
-            </div>
-
-            {/* Description */}
-            <div className="space-y-1.5">
-              <h5 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                Опис завдання / умов:
-              </h5>
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-sm text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
-                {selectedMarketplaceItem.description}
-              </div>
-            </div>
-
-            {/* Author info */}
-            <div className="flex items-center justify-between p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 text-xs">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-brand-green/10 text-brand-green flex items-center justify-center font-bold text-xs">
-                  {selectedMarketplaceItem.authorName?.charAt(0) || 'А'}
-                </div>
-                <div>
-                  <div className="font-bold text-slate-800 dark:text-slate-200">
-                    {selectedMarketplaceItem.authorName || 'Анонімно'}
-                  </div>
-                  <div className="text-[10px] text-slate-400">
-                    {formatRelativeTimeUk(selectedMarketplaceItem.createdAt)}
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Contact in Telegram Button */}
-            <div className="pt-2">
+            {onNavigateAnnouncements && (
               <button
                 type="button"
                 onClick={() => {
-                  haptics.medium();
-                  openTelegramChat(selectedMarketplaceItem.telegramUsername);
+                  setSelectedAnnouncement(null);
+                  onNavigateAnnouncements();
                 }}
-                className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-600 hover:to-blue-700 text-white font-extrabold text-sm shadow-lg shadow-sky-500/25 transition-all cursor-pointer active:scale-[0.98]"
+                className="w-full py-3 rounded-2xl bg-brand-green hover:bg-emerald-700 text-white font-bold text-xs transition-all cursor-pointer"
               >
-                <Send className="w-4 h-4" />
-                <span>Написати в Telegram (@{selectedMarketplaceItem.telegramUsername.replace(/^@/, '')})</span>
+                Перейти до всіх оголошень
               </button>
-            </div>
+            )}
           </div>
         )}
       </BottomSheetModal>

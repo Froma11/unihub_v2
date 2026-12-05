@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import {
+  AnnouncementPriority,
   Discipline,
+  GroupAnnouncement,
   GroupMember,
   GroupRole,
   GroupSettings,
@@ -53,6 +55,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
   const [contacts, setContacts] = useState<ImportantContact[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
   const [marketplace, setMarketplace] = useState<MarketplaceItem[]>([]);
+  const [announcements, setAnnouncements] = useState<GroupAnnouncement[]>([]);
   const [members, setMembers] = useState<GroupMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -84,7 +87,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
       const g = gRes.group;
       setGroup(g);
 
-      const [schedRes, notesRes, membersRes, teachersRes, marketRes] = await Promise.all([
+      const [schedRes, notesRes, membersRes, teachersRes, marketRes, annRes] = await Promise.all([
         apiRequest<{ items: SubjectItem[] }>(`/api/groups/${g.id}/schedule`),
         g.settings.features?.notes !== false
           ? apiRequest<{ notes: ImportantNote[]; contacts: ImportantContact[] }>(`/api/groups/${g.id}/notes`)
@@ -96,6 +99,9 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
         g.settings.features?.marketplace !== false
           ? apiRequest<{ items: MarketplaceItem[] }>(`/api/groups/${g.id}/marketplace`)
           : Promise.resolve({ items: [] }),
+        apiRequest<{ announcements: GroupAnnouncement[] }>(`/api/groups/${g.id}/announcements`).catch(() => ({
+          announcements: [],
+        })),
       ]);
 
       setSchedule(schedRes.items || []);
@@ -104,6 +110,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
       setMembers(membersRes.members || []);
       setTeachers(teachersRes.teachers || []);
       setMarketplace(marketRes.items || []);
+      setAnnouncements(annRes.announcements || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Не вдалося завантажити дані групи');
     } finally {
@@ -162,6 +169,13 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
       try {
         const list = JSON.parse(e.data);
         if (Array.isArray(list)) setMarketplace(list);
+      } catch {}
+    });
+
+    es.addEventListener('announcements', (e: MessageEvent) => {
+      try {
+        const list = JSON.parse(e.data);
+        if (Array.isArray(list)) setAnnouncements(list);
       } catch {}
     });
 
@@ -525,6 +539,41 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
     await updateListing(id, { status });
   };
 
+  // Announcements actions (moderator+)
+  const createAnnouncement = async (data: {
+    title: string;
+    content: string;
+    priority: AnnouncementPriority;
+    isPinned: boolean;
+  }) => {
+    if (!group) return;
+    const res = await apiRequest<{ announcements: GroupAnnouncement[] }>(`/api/groups/${group.id}/announcements`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    setAnnouncements(res.announcements);
+  };
+
+  const updateAnnouncement = async (
+    id: string,
+    updates: Partial<{ title: string; content: string; priority: AnnouncementPriority; isPinned: boolean }>
+  ) => {
+    if (!group) return;
+    const res = await apiRequest<{ announcements: GroupAnnouncement[] }>(`/api/groups/${group.id}/announcements/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(updates),
+    });
+    setAnnouncements(res.announcements);
+  };
+
+  const deleteAnnouncement = async (id: string) => {
+    if (!group) return;
+    const res = await apiRequest<{ announcements: GroupAnnouncement[] }>(`/api/groups/${group.id}/announcements/${id}`, {
+      method: 'DELETE',
+    });
+    setAnnouncements(res.announcements);
+  };
+
   return {
     group,
     schedule,
@@ -532,6 +581,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
     contacts,
     teachers,
     marketplace,
+    announcements,
     members,
     isLoading,
     error,
@@ -563,5 +613,8 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
     updateListing,
     deleteListing,
     toggleListingStatus,
+    createAnnouncement,
+    updateAnnouncement,
+    deleteAnnouncement,
   };
 }

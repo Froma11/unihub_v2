@@ -22,7 +22,9 @@ import {
   Image as ImageIcon,
   ZoomIn,
   ChevronLeft,
-  ChevronRight
+  ChevronRight,
+  Paperclip,
+  FileText
 } from 'lucide-react';
 import { ImportantContact, ImportantNote, ContactCategory, NoteTag } from '../types';
 import { AddEditContactModal } from './AddEditContactModal';
@@ -193,9 +195,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
     });
   }, [contacts, mainFilter, searchQuery]);
 
-  // Count notes that have images
+  // Count notes that have photos or files
   const photosNotesCount = useMemo(
-    () => notes.filter(n => n.images && n.images.length > 0).length,
+    () => notes.filter((n) => (n.images && n.images.length > 0) || (n.attachments && n.attachments.length > 0)).length,
     [notes]
   );
 
@@ -203,16 +205,23 @@ export const NotesView: React.FC<NotesViewProps> = ({
   const filteredNotes = useMemo(() => {
     if (mainFilter === 'contacts') return [];
 
-    return notes.filter(n => {
+    return notes.filter((n) => {
       if (mainFilter === 'pinned' && !n.isPinned) return false;
-      if (mainFilter === 'photos' && (!n.images || n.images.length === 0)) return false;
+      if (
+        mainFilter === 'photos' &&
+        (!n.images || n.images.length === 0) &&
+        (!n.attachments || n.attachments.length === 0)
+      ) {
+        return false;
+      }
 
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
       return (
         n.title.toLowerCase().includes(q) ||
         n.content.toLowerCase().includes(q) ||
-        n.tag.toLowerCase().includes(q)
+        n.tag.toLowerCase().includes(q) ||
+        Boolean(n.attachments?.some((a) => a.name.toLowerCase().includes(q)))
       );
     });
   }, [notes, mainFilter, searchQuery]);
@@ -411,8 +420,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
-              <ImageIcon className="w-3.5 h-3.5" />
-              <span>З фото ({photosNotesCount})</span>
+              <Paperclip className="w-3.5 h-3.5" />
+              <span>З файлами ({photosNotesCount})</span>
             </button>
           </div>
 
@@ -693,10 +702,12 @@ export const NotesView: React.FC<NotesViewProps> = ({
               const colorConfig = NOTE_COLOR_ACCENTS[n.color || 'emerald'] || NOTE_COLOR_ACCENTS.emerald;
               const isNoteCopied = copiedId === `note-${n.id}`;
 
+              const totalAttachedCount = (n.images?.length || 0) + (n.attachments?.length || 0);
+
               return (
                 <div
                   key={n.id}
-                  className={`relative rounded-3xl bg-white dark:bg-slate-900 border p-5 shadow-card hover:shadow-md transition-all flex flex-col justify-between overflow-hidden ${
+                  className={`relative rounded-3xl bg-white dark:bg-slate-900 border p-5 shadow-card hover:shadow-md transition-all flex flex-col justify-between overflow-hidden min-w-0 ${
                     n.isPinned
                       ? 'border-amber-400/50 dark:border-amber-700/60 ring-1 ring-amber-400/20'
                       : 'border-slate-200/80 dark:border-slate-800'
@@ -705,16 +716,16 @@ export const NotesView: React.FC<NotesViewProps> = ({
                   {/* Top accent line */}
                   <div className={`absolute top-0 left-0 right-0 h-1.5 ${colorConfig.bar}`} />
 
-                  <div>
+                  <div className="min-w-0">
                     {/* Top Row: Tag, Date & Actions */}
-                    <div className="flex items-center justify-between gap-2 mb-3 pt-1">
-                      <div className="flex items-center gap-2">
+                    <div className="flex items-center justify-between gap-2 mb-3 pt-1 flex-wrap">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <span className={`text-xs font-semibold px-3 py-1 rounded-full ${tagInfo.bg}`}>
                           {tagInfo.label}
                         </span>
-                        {n.images && n.images.length > 0 && (
+                        {totalAttachedCount > 0 && (
                           <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-brand-green dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1.5">
-                            <ImageIcon className="w-3.5 h-3.5" /> {n.images.length} фото
+                            <Paperclip className="w-3.5 h-3.5" /> {totalAttachedCount} файл.
                           </span>
                         )}
                         {n.isPinned && (
@@ -766,13 +777,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
                     </div>
 
                     {/* Title */}
-                    <h4 className="font-bold text-slate-900 dark:text-white text-base sm:text-lg leading-snug mb-3">
+                    <h4 className="font-bold text-slate-900 dark:text-white text-base sm:text-lg leading-snug mb-3 break-words [overflow-wrap:anywhere]">
                       {n.title}
                     </h4>
 
                     {/* Note Content Box */}
                     {n.content && (
-                      <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-sm sm:text-[14.5px] text-slate-800 dark:text-slate-100 whitespace-pre-wrap font-sans leading-relaxed sm:leading-7 break-words select-text tracking-normal">
+                      <div className="p-4 sm:p-5 rounded-2xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 text-sm sm:text-[14.5px] text-slate-800 dark:text-slate-100 whitespace-pre-wrap font-sans leading-relaxed sm:leading-7 break-words [overflow-wrap:anywhere] select-text tracking-normal">
                         {n.content}
                       </div>
                     )}
@@ -846,6 +857,48 @@ export const NotesView: React.FC<NotesViewProps> = ({
                             })}
                           </div>
                         )}
+                      </div>
+                    )}
+
+                    {/* Attached Non-Image Files */}
+                    {n.attachments && n.attachments.length > 0 && (
+                      <div className="mt-3 space-y-1.5 max-h-60 overflow-y-auto pr-0.5">
+                        {n.attachments.map((att, idx) => {
+                          const sizeLabel =
+                            !att.size || att.size < 1024
+                              ? `${att.size || 0} Б`
+                              : att.size < 1024 * 1024
+                                ? `${Math.round(att.size / 1024)} КБ`
+                                : `${(att.size / (1024 * 1024)).toFixed(1)} МБ`;
+                          const downloadHref = `${att.url}?download=1&name=${encodeURIComponent(att.name)}`;
+
+                          return (
+                            <a
+                              key={`${att.url}-${idx}`}
+                              href={downloadHref}
+                              download={att.name}
+                              className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 hover:border-brand-green/60 hover:bg-emerald-50/30 dark:hover:bg-slate-800 transition-all min-w-0 group"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <div className="w-8 h-8 rounded-lg bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
+                                  <FileText className="w-4 h-4" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div
+                                    className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-brand-green transition-colors"
+                                    title={att.name}
+                                  >
+                                    {att.name}
+                                  </div>
+                                  <div className="text-[10px] text-slate-400">{sizeLabel}</div>
+                                </div>
+                              </div>
+                              <span className="p-1.5 rounded-lg text-slate-400 group-hover:text-brand-green shrink-0">
+                                <Download className="w-4 h-4" />
+                              </span>
+                            </a>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
@@ -927,10 +980,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
         groupId={groupId}
         onSave={(n) => {
           if ('id' in n) {
-            onUpdateNote(n);
-          } else {
-            onAddNote(n);
+            return onUpdateNote(n);
           }
+          return onAddNote(n);
         }}
       />
 

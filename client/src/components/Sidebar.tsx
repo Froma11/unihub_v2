@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Layers,
   Users,
+  Megaphone,
 } from 'lucide-react';
 import { ActiveTab, AuthUser, GroupSummary } from '../types';
 import { UserAvatar } from './UserAvatar';
@@ -70,6 +71,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const navItems: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; visible: boolean }[] = [
     { id: 'dashboard', label: 'Огляд', icon: LayoutDashboard, visible: true },
+    { id: 'announcements', label: 'Оголошення', icon: Megaphone, visible: true },
     { id: 'schedule', label: 'Розклад', icon: CalendarDays, visible: true },
     { id: 'links', label: 'Дисципліни', icon: Link2, visible: true },
     { id: 'notes', label: 'Замітки', icon: BookMarked, visible: features.notes !== false },

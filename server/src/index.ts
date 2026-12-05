@@ -14,6 +14,7 @@ import { scheduleRoutes } from './routes/schedule.js';
 import { notesRoutes } from './routes/notes.js';
 import { teacherRoutes } from './routes/teachers.js';
 import { marketplaceRoutes } from './routes/marketplace.js';
+import { announcementRoutes } from './routes/announcements.js';
 import { realtimeRoutes } from './routes/realtime.js';
 import { demoRoutes } from './routes/demo.js';
 
@@ -22,8 +23,12 @@ async function bootstrap() {
 
   const app = Fastify({
     logger: true,
-    bodyLimit: 6 * 1024 * 1024, // 6 MB for image uploads
+    bodyLimit: 12 * 1024 * 1024, // 12 MB for file & image uploads
     trustProxy: true,
+  });
+
+  app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_req, body, done) => {
+    done(null, body);
   });
 
   await app.register(helmet, {
@@ -60,6 +65,7 @@ async function bootstrap() {
   await app.register(notesRoutes);
   await app.register(teacherRoutes);
   await app.register(marketplaceRoutes);
+  await app.register(announcementRoutes);
   await app.register(realtimeRoutes);
   await app.register(demoRoutes);
 

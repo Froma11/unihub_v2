@@ -10,7 +10,8 @@ import {
   X, 
   GraduationCap, 
   ShoppingBag,
-  ChevronRight
+  ChevronRight,
+  Megaphone
 } from 'lucide-react';
 import { ActiveTab } from '../types';
 import { haptics } from '../utils/haptics';
@@ -56,6 +57,15 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
   // Secondary items shown inside the slide-up drawer menu
   const drawerItems = [
+    {
+      id: 'announcements' as ActiveTab,
+      label: 'Оголошення',
+      description: 'Важливі повідомлення від модераторів',
+      icon: Megaphone,
+      color: 'from-brand-green to-emerald-700',
+      textColor: 'text-emerald-500 dark:text-emerald-400',
+      bgSoft: 'bg-emerald-500/10 dark:bg-emerald-500/20',
+    },
     ...(features.teachers !== false ? [
       {
         id: 'teachers' as ActiveTab,
