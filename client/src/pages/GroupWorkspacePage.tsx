@@ -28,7 +28,10 @@ export const GroupWorkspacePage: React.FC = () => {
     }
   }, [authLoading, user, navigate]);
 
-  const groupData = useGroupData(user ? slug : undefined);
+  const groupData = useGroupData(user ? slug : undefined, () => {
+    void refreshMe();
+    navigate('/workspaces', { replace: true });
+  });
   const { onlinePeers, onlineCount } = useGroupPresence(
     groupData.group?.id,
     user?.id,

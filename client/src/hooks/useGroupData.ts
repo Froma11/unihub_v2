@@ -12,7 +12,7 @@ import {
   SubjectItem,
   TeacherProfile,
 } from '../types';
-import { apiRequest } from '../api/client';
+import { ApiError, apiRequest } from '../api/client';
 
 export function extractDisciplinesFromSchedule(
   scheduleItems: SubjectItem[],
@@ -46,7 +46,7 @@ export function extractDisciplinesFromSchedule(
   return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name, 'uk'));
 }
 
-export function useGroupData(slugOrId: string | undefined) {
+export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () => void) {
   const [group, setGroup] = useState<GroupSummary | null>(null);
   const [schedule, setSchedule] = useState<SubjectItem[]>([]);
   const [notes, setNotes] = useState<ImportantNote[]>([]);
@@ -57,6 +57,23 @@ export function useGroupData(slugOrId: string | undefined) {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
+  const revokedRef = useRef(onAccessRevoked);
+  revokedRef.current = onAccessRevoked;
+
+  const syncMembersAndRoleQuiet = useCallback(async (groupId: string) => {
+    try {
+      const [gRes, mRes] = await Promise.all([
+        apiRequest<{ group: GroupSummary }>(`/api/groups/${groupId}`),
+        apiRequest<{ members: GroupMember[] }>(`/api/groups/${groupId}/members`),
+      ]);
+      setGroup(gRes.group);
+      setMembers(mRes.members || []);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
+        revokedRef.current?.();
+      }
+    }
+  }, []);
 
   const loadAll = useCallback(async () => {
     if (!slugOrId) return;
@@ -152,22 +169,53 @@ export function useGroupData(slugOrId: string | undefined) {
       try {
         const updated = JSON.parse(e.data);
         if (updated?.id) {
-          setGroup((prev) => (prev ? { ...prev, ...updated } : prev));
+          setGroup((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  ...updated,
+                  myRole: prev.myRole,
+                  groupTitle: prev.groupTitle,
+                  selectedSubgroupId: prev.selectedSubgroupId,
+                }
+              : prev
+          );
+          // Quietly sync newly toggled modules without reloading the page
+          if (updated?.settings?.features?.notes !== false) {
+            apiRequest<{ notes: ImportantNote[]; contacts: ImportantContact[] }>(`/api/groups/${group.id}/notes`)
+              .then((r) => {
+                setNotes(r.notes || []);
+                setContacts(r.contacts || []);
+              })
+              .catch(() => {});
+          }
+          if (updated?.settings?.features?.teachers !== false) {
+            apiRequest<{ teachers: TeacherProfile[] }>(`/api/groups/${group.id}/teachers`)
+              .then((r) => setTeachers(r.teachers || []))
+              .catch(() => {});
+          }
+          if (updated?.settings?.features?.marketplace !== false) {
+            apiRequest<{ items: MarketplaceItem[] }>(`/api/groups/${group.id}/marketplace`)
+              .then((r) => setMarketplace(r.items || []))
+              .catch(() => {});
+          }
         }
       } catch {}
     });
 
     es.addEventListener('members_changed', () => {
-      apiRequest<{ members: GroupMember[] }>(`/api/groups/${group.id}/members`)
-        .then((r) => setMembers(r.members || []))
-        .catch(() => {});
+      void syncMembersAndRoleQuiet(group.id);
+    });
+
+    es.addEventListener('group_deleted', () => {
+      revokedRef.current?.();
     });
 
     return () => {
       es.close();
       esRef.current = null;
     };
-  }, [group?.id]);
+  }, [group?.id, syncMembersAndRoleQuiet]);
 
   // Group settings & membership actions
   const updateGroupSettings = async (
@@ -226,7 +274,7 @@ export function useGroupData(slugOrId: string | undefined) {
       method: 'PATCH',
       body: JSON.stringify({ role }),
     });
-    await loadAll();
+    await syncMembersAndRoleQuiet(group.id);
   };
 
   const removeMember = async (targetUserId: string) => {

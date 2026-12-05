@@ -234,6 +234,7 @@ export async function groupRoutes(app: FastifyInstance) {
       [grp.id, user.id]
     );
 
+    realtimeHub.broadcast(grp.id, 'members_changed', { targetUserId: user.id, joined: true });
     return { success: true, slug: grp.slug, groupId: grp.id, name: grp.name };
   });
 
@@ -340,6 +341,8 @@ export async function groupRoutes(app: FastifyInstance) {
       [nextTitle, nextSubgroup, JSON.stringify(nextVisited), ctx.group.id, ctx.user.id]
     );
 
+    realtimeHub.broadcast(ctx.group.id, 'members_changed', { targetUserId: ctx.user.id, updated: true });
+
     return {
       groupTitle: nextTitle,
       selectedSubgroupId: nextSubgroup,
@@ -355,6 +358,7 @@ export async function groupRoutes(app: FastifyInstance) {
 
     const newCode = generateInviteCode(8);
     await query(`UPDATE groups SET invite_code = $1, updated_at = now() WHERE id = $2`, [newCode, ctx.group.id]);
+    realtimeHub.broadcast(ctx.group.id, 'settings', { id: ctx.group.id, inviteCode: newCode });
     return { inviteCode: newCode };
   });
 
@@ -466,6 +470,7 @@ export async function groupRoutes(app: FastifyInstance) {
         return reply.code(400).send({ error: 'Творець не може покинути групу. Передайте права або видаліть простір.' });
       }
       await query('DELETE FROM group_members WHERE group_id = $1 AND user_id = $2', [ctx.group.id, ctx.user.id]);
+      realtimeHub.broadcast(ctx.group.id, 'members_changed', { targetUserId: ctx.user.id, removed: true });
       return { success: true };
     }
 
@@ -501,6 +506,7 @@ export async function groupRoutes(app: FastifyInstance) {
     if (!ctx) return;
 
     await query('UPDATE groups SET deleted_at = now(), updated_at = now() WHERE id = $1', [ctx.group.id]);
+    realtimeHub.broadcast(ctx.group.id, 'group_deleted', { groupId: ctx.group.id });
     return { success: true };
   });
 }
