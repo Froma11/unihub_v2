@@ -221,7 +221,7 @@ export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
                     <span className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider block mb-2">
                       Схема циклу ротації (щотижня):
                     </span>
-                    <div className="grid grid-cols-4 gap-1.5 p-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center text-xs">
+                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5 p-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-center text-xs">
                       {SATURDAY_CYCLE.map((day, idx) => {
                         const isCurrent = activeMappedDay === day;
                         const labels: Record<DayOfWeek, string> = {

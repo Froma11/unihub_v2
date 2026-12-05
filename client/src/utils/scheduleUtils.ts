@@ -2,7 +2,7 @@ import { SubjectItem, DayOfWeek, ActiveClassInfo, TimeSlot, SaturdayConfig, Inst
 import { UNIVERSITY_TIME_SLOTS } from './scheduleConstants';
 
 const DEFAULT_ANCHOR_MONDAY = new Date(2026, 8, 7, 0, 0, 0);
-export const SATURDAY_CYCLE: DayOfWeek[] = ['wed', 'thu', 'fri', 'mon'];
+export const SATURDAY_CYCLE: DayOfWeek[] = ['mon', 'tue', 'wed', 'thu', 'fri'];
 export const SATURDAY_ANCHOR_DATE = new Date(2026, 9, 3, 0, 0, 0);
 
 export function getSaturdayMappedDay(
