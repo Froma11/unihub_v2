@@ -29,6 +29,11 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
         alt={alt}
         referrerPolicy="no-referrer"
         onError={() => setImgFailed(true)}
+        onLoad={(e) => {
+          if (e.currentTarget.naturalWidth <= 2 || e.currentTarget.naturalHeight <= 2) {
+            setImgFailed(true);
+          }
+        }}
         className={`${sizeClass} ${roundedClass} object-cover bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 shrink-0`}
       />
     );

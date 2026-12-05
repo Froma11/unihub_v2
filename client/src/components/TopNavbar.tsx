@@ -147,6 +147,12 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
                 src={currentUser.avatarUrl}
                 alt="Avatar"
                 referrerPolicy="no-referrer"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+                onLoad={(e) => {
+                  if (e.currentTarget.naturalWidth <= 2) e.currentTarget.style.display = 'none';
+                }}
                 className="w-5 h-5 rounded-full object-cover ring-1 ring-emerald-400 shrink-0"
               />
             ) : (

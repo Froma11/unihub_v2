@@ -461,7 +461,8 @@ export async function authRoutes(app: FastifyInstance) {
           [profile.sub]
         );
         if (bySub.rows[0]) {
-          if (!bySub.rows[0].avatar_url && savedPicture) {
+          const curAvatar = bySub.rows[0].avatar_url;
+          if ((!curAvatar || !curAvatar.startsWith('/api/uploads/')) && savedPicture !== curAvatar) {
             await client.query(`UPDATE users SET avatar_url = $1, updated_at = now() WHERE id = $2`, [
               savedPicture,
               bySub.rows[0].id,
@@ -475,9 +476,11 @@ export async function authRoutes(app: FastifyInstance) {
             [email]
           );
           if (byEmail.rows[0]) {
+            const curAvatar = byEmail.rows[0].avatar_url;
+            const nextAvatar = curAvatar && curAvatar.startsWith('/api/uploads/') ? curAvatar : savedPicture;
             await client.query(
-              `UPDATE users SET google_sub = $1, avatar_url = COALESCE(avatar_url, $2), updated_at = now() WHERE id = $3`,
-              [profile.sub, savedPicture, byEmail.rows[0].id]
+              `UPDATE users SET google_sub = $1, avatar_url = $2, updated_at = now() WHERE id = $3`,
+              [profile.sub, nextAvatar, byEmail.rows[0].id]
             );
             return byEmail.rows[0].id;
           }
@@ -528,15 +531,21 @@ export async function authRoutes(app: FastifyInstance) {
     const savedAvatar = await saveRemoteAvatar(parsed.data.photo_url);
 
     const userId = await withTx(async (client) => {
-      const existing = await client.query<{ id: string }>('SELECT id FROM users WHERE telegram_id = $1', [tgId]);
+      const existing = await client.query<{ id: string; avatar_url: string | null }>(
+        'SELECT id, avatar_url FROM users WHERE telegram_id = $1',
+        [tgId]
+      );
       if (existing.rows[0]) {
+        const curAvatar = existing.rows[0].avatar_url;
+        const nextAvatar =
+          curAvatar && curAvatar.startsWith('/api/uploads/') ? curAvatar : savedAvatar;
         await client.query(
           `UPDATE users
            SET telegram_username = COALESCE($1, telegram_username),
-               avatar_url = COALESCE(avatar_url, $2),
+               avatar_url = $2,
                updated_at = now()
            WHERE id = $3`,
-          [parsed.data.username || null, savedAvatar, existing.rows[0].id]
+          [parsed.data.username || null, nextAvatar, existing.rows[0].id]
         );
         return existing.rows[0].id;
       }
@@ -583,15 +592,21 @@ export async function authRoutes(app: FastifyInstance) {
     const savedAvatar = await saveRemoteAvatar(tgUser.photo_url);
 
     const userId = await withTx(async (client) => {
-      const existing = await client.query<{ id: string }>('SELECT id FROM users WHERE telegram_id = $1', [tgId]);
+      const existing = await client.query<{ id: string; avatar_url: string | null }>(
+        'SELECT id, avatar_url FROM users WHERE telegram_id = $1',
+        [tgId]
+      );
       if (existing.rows[0]) {
+        const curAvatar = existing.rows[0].avatar_url;
+        const nextAvatar =
+          curAvatar && curAvatar.startsWith('/api/uploads/') ? curAvatar : savedAvatar;
         await client.query(
           `UPDATE users
            SET telegram_username = COALESCE($1, telegram_username),
-               avatar_url = COALESCE(avatar_url, $2),
+               avatar_url = $2,
                updated_at = now()
            WHERE id = $3`,
-          [tgUser.username || null, savedAvatar, existing.rows[0].id]
+          [tgUser.username || null, nextAvatar, existing.rows[0].id]
         );
         return existing.rows[0].id;
       }

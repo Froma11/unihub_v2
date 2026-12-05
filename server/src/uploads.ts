@@ -68,26 +68,32 @@ export async function saveRemoteAvatar(remoteUrl: string | null | undefined): Pr
   if (!remoteUrl || !/^https:\/\//i.test(remoteUrl)) return null;
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 3500);
+    const timer = setTimeout(() => controller.abort(), 4500);
     const res = await fetch(remoteUrl, {
       signal: controller.signal,
-      headers: { 'User-Agent': 'UniHub-v2/1.0' },
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; UniHub-v2/2.0)',
+        Referer: 'https://oauth.telegram.org/',
+      },
     });
     clearTimeout(timer);
-    if (!res.ok) return remoteUrl;
+    if (!res.ok) return null;
 
     const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('gif')) return null;
+
     let ext = 'jpg';
     if (ct.includes('png')) ext = 'png';
     else if (ct.includes('webp')) ext = 'webp';
     else if (!ct.includes('jpeg') && !ct.includes('jpg') && !ct.includes('image/')) {
-      return remoteUrl;
+      return null;
     }
 
     const arrayBuf = await res.arrayBuffer();
     const buffer = Buffer.from(arrayBuf);
-    if (buffer.length === 0 || buffer.length > 1.5 * 1024 * 1024) {
-      return remoteUrl;
+    // Reject 1x1 transparent placeholder GIFs / broken stubs
+    if (buffer.length < 256 || buffer.length > 1.5 * 1024 * 1024) {
+      return null;
     }
 
     const dir = path.join(config.uploadDir, 'avatars');
@@ -96,6 +102,6 @@ export async function saveRemoteAvatar(remoteUrl: string | null | undefined): Pr
     await fs.writeFile(path.join(dir, filename), buffer);
     return `/api/uploads/avatars/${filename}`;
   } catch {
-    return remoteUrl;
+    return null;
   }
 }
