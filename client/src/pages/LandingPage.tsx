@@ -53,7 +53,7 @@ function useScrollReveal() {
           obs.disconnect();
         }
       },
-      { threshold: 0.12 }
+      { threshold: 0.02, rootMargin: '100px 0px' }
     );
     obs.observe(el);
     return () => obs.disconnect();
@@ -261,7 +261,7 @@ export const LandingPage: React.FC = () => {
 
         {/* 2. INTERACTIVE APP PREVIEW SHOWCASE */}
         <section id="preview" className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
-          <RevealBlock>
+          <div style={{ animationDelay: '120ms' }} className="animate-reveal-up">
             <div className="text-center max-w-2xl mx-auto space-y-2.5 mb-8">
               <div className="text-xs font-black uppercase tracking-widest text-brand-green">
                 Інтерактивний огляд
@@ -614,7 +614,7 @@ export const LandingPage: React.FC = () => {
                 </div>
               </div>
             </div>
-          </RevealBlock>
+          </div>
         </section>
 
         {/* 3. CUSTOMIZATION & SETTINGS BENTO GRID */}
