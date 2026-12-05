@@ -25,10 +25,13 @@ interface DashboardOverviewProps {
   activeClassInfo: ActiveClassInfo;
   onEditSubject: (subject: SubjectItem) => void;
   onViewAllWeek: () => void;
-  onNavigateLinks: () => void;
+  onNavigateLinks?: () => void;
   onNavigateNotes?: () => void;
   onNavigateTeachers?: () => void;
   onNavigateAnnouncements?: () => void;
+  showScheduleModule?: boolean;
+  showLinksModule?: boolean;
+  showAnnouncementsModule?: boolean;
   announcements?: GroupAnnouncement[];
   canManageAnnouncements?: boolean;
   onQuickSimulate: (time: string) => void;
@@ -71,6 +74,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onNavigateNotes: _onNavigateNotes,
   onNavigateTeachers: _onNavigateTeachers,
   onNavigateAnnouncements,
+  showScheduleModule = true,
+  showLinksModule = true,
+  showAnnouncementsModule = true,
   announcements = [],
   canManageAnnouncements = false,
   onQuickSimulate,
@@ -197,43 +203,46 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         
         {/* ================= LEFT MAIN COLUMN (65% on desktop) ================= */}
-        <div className="xl:col-span-8 space-y-6 w-full">
-          {/* 1. Live Active Pair Widget (Current pair & countdown, next class handled in sidebar) */}
-          <LivePairWidget
-            activeInfo={activeClassInfo}
-            onEdit={onEditSubject}
-            onQuickSimulate={onQuickSimulate}
-            isSimulating={isSimulating}
-            onResetSimulate={onResetSimulate}
-            todayClasses={todayClasses}
-            timeSlots={timeSlots}
-            hideNextClassCard={true}
-            canEditSchedule={canEditSchedule}
-            onOpenElectivesModal={onOpenElectivesModal}
-            selectedElectiveName={selectedElectiveName}
-          />
+        {showScheduleModule && (
+          <div className="xl:col-span-8 space-y-6 w-full">
+            {/* 1. Live Active Pair Widget (Current pair & countdown, next class handled in sidebar) */}
+            <LivePairWidget
+              activeInfo={activeClassInfo}
+              onEdit={onEditSubject}
+              onQuickSimulate={onQuickSimulate}
+              isSimulating={isSimulating}
+              onResetSimulate={onResetSimulate}
+              todayClasses={todayClasses}
+              timeSlots={timeSlots}
+              hideNextClassCard={true}
+              canEditSchedule={canEditSchedule}
+              onOpenElectivesModal={onOpenElectivesModal}
+              selectedElectiveName={selectedElectiveName}
+            />
 
-          {/* 2. Today's Timeline with properly proportioned cards */}
-          <TodayTimeline
-            schedule={schedule}
-            effectiveDate={effectiveDate}
-            currentWeekType={currentWeekType}
-            activeClassInfo={activeClassInfo}
-            onEdit={onEditSubject}
-            onViewAllWeek={onViewAllWeek}
-            isEditMode={isEditMode}
-            timeSlots={timeSlots}
-            saturdayConfig={saturdayConfig}
-            saturdayMappedDay={saturdayMappedDay}
-            isParityEnabled={isParityEnabled}
-            selectedElectiveId={selectedElectiveId}
-          />
-        </div>
+            {/* 2. Today's Timeline with properly proportioned cards */}
+            <TodayTimeline
+              schedule={schedule}
+              effectiveDate={effectiveDate}
+              currentWeekType={currentWeekType}
+              activeClassInfo={activeClassInfo}
+              onEdit={onEditSubject}
+              onViewAllWeek={onViewAllWeek}
+              isEditMode={isEditMode}
+              timeSlots={timeSlots}
+              saturdayConfig={saturdayConfig}
+              saturdayMappedDay={saturdayMappedDay}
+              isParityEnabled={isParityEnabled}
+              selectedElectiveId={selectedElectiveId}
+            />
+          </div>
+        )}
 
         {/* ================= RIGHT SIDEBAR COLUMN (35% on desktop) ================= */}
-        <div className="xl:col-span-4 space-y-5 w-full min-w-0">
+        <div className={`${showScheduleModule ? 'xl:col-span-4' : 'xl:col-span-12'} space-y-5 w-full min-w-0`}>
           
           {/* 1. Group Announcements Widget */}
+          {showAnnouncementsModule && (
           <div className="rounded-3xl bg-white dark:bg-surface-dark1 border border-slate-200/80 dark:border-white/[0.08] p-5 sm:p-6 shadow-card space-y-4 min-w-0 overflow-hidden">
             {/* Header */}
             <div className="flex items-center justify-between gap-2 min-w-0">
@@ -344,6 +353,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               </div>
             )}
           </div>
+          )}
 
           {/* 2. Today's Summary & Progress Card */}
           <div className="rounded-3xl bg-white dark:bg-surface-dark1 border border-slate-200/80 dark:border-white/[0.08] p-5 sm:p-6 shadow-card space-y-4">
@@ -356,7 +366,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   {formattedToday}
                 </span>
               </div>
-              {isParityEnabled && (
+              {showScheduleModule && isParityEnabled && (
                 <span className="px-2.5 py-1 rounded-full text-xs font-bold bg-brand-lightGreen dark:bg-emerald-950/50 text-brand-green dark:text-emerald-400 border border-brand-green/20">
                   {getWeekTypeLabel(currentWeekType)}
                 </span>
@@ -364,7 +374,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             </div>
 
             {/* Metrics grid */}
-            <div className="grid grid-cols-2 gap-3 pt-1">
+            {(showScheduleModule || showLinksModule) && (
+            <div className={`grid gap-3 pt-1 ${showScheduleModule && showLinksModule ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              {showScheduleModule && (
               <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800/80">
                 <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs mb-1">
                   <Calendar className="w-3.5 h-3.5 text-brand-green shrink-0" />
@@ -377,7 +389,9 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   {currentDayKey === 'weekend' ? 'Вихідний' : 'Навчальний день'}
                 </span>
               </div>
+              )}
 
+              {showLinksModule && onNavigateLinks && (
               <div 
                 onClick={onNavigateLinks}
                 className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800/80 hover:border-brand-green/40 transition-colors cursor-pointer group"
@@ -394,10 +408,12 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   <ChevronRight className="w-3 h-3" />
                 </span>
               </div>
+              )}
             </div>
+            )}
 
             {/* Daily progress line if classes exist today */}
-            {todayClasses.length > 0 && (
+            {showScheduleModule && todayClasses.length > 0 && (
               <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 space-y-1.5">
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400 font-medium">
                   <span>Прогрес дня:</span>

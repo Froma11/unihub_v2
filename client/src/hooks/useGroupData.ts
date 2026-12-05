@@ -9,6 +9,7 @@ import {
   GroupSummary,
   ImportantContact,
   ImportantNote,
+  InstitutionType,
   MarketplaceItem,
   MarketplaceStatus,
   SubjectItem,
@@ -99,9 +100,11 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
         g.settings.features?.marketplace !== false
           ? apiRequest<{ items: MarketplaceItem[] }>(`/api/groups/${g.id}/marketplace`)
           : Promise.resolve({ items: [] }),
-        apiRequest<{ announcements: GroupAnnouncement[] }>(`/api/groups/${g.id}/announcements`).catch(() => ({
-          announcements: [],
-        })),
+        g.settings.features?.announcements !== false
+          ? apiRequest<{ announcements: GroupAnnouncement[] }>(`/api/groups/${g.id}/announcements`).catch(() => ({
+              announcements: [],
+            }))
+          : Promise.resolve({ announcements: [] }),
       ]);
 
       setSchedule(schedRes.items || []);
@@ -213,6 +216,11 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
               .then((r) => setMarketplace(r.items || []))
               .catch(() => {});
           }
+          if (updated?.settings?.features?.announcements !== false) {
+            apiRequest<{ announcements: GroupAnnouncement[] }>(`/api/groups/${group.id}/announcements`)
+              .then((r) => setAnnouncements(r.announcements || []))
+              .catch(() => {});
+          }
         }
       } catch {}
     });
@@ -236,6 +244,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
     payload: {
       name?: string;
       description?: string;
+      institutionType?: InstitutionType;
       inviteEnabled?: boolean;
       settings?: Partial<GroupSettings>;
     }

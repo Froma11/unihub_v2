@@ -17,6 +17,7 @@ import { useTheme } from '../hooks/useTheme';
 import { useAuth } from '../context/AuthContext';
 import { apiRequest } from '../api/client';
 import { GroupSummary, InstitutionType } from '../types';
+import { normalizeGroupFeatures, WORKSPACE_MODULES } from '../utils/groupFeatures';
 
 const FALLBACK_REGIONS = [
   'Дніпропетровська область',
@@ -46,12 +47,7 @@ export const WorkspacesPage: React.FC = () => {
   const [parityEnabled, setParityEnabled] = useState(true);
   const [alertRegion, setAlertRegion] = useState('Дніпропетровська область');
   const [alertDistrict, setAlertDistrict] = useState('');
-  const [features, setFeatures] = useState({
-    notes: true,
-    teachers: true,
-    marketplace: true,
-    airAlerts: true,
-  });
+  const [features, setFeatures] = useState(() => normalizeGroupFeatures());
   const [regions, setRegions] = useState<string[]>(FALLBACK_REGIONS);
   const [districtsByRegion, setDistrictsByRegion] = useState<Record<string, Array<{ id: string; label: string }>>>({});
   const [creating, setCreating] = useState(false);
@@ -350,18 +346,13 @@ export const WorkspacesPage: React.FC = () => {
 
             {wizardStep === 3 && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {[
-                  { key: 'notes' as const, title: 'Замітки & Контакти', desc: 'Спільні конспекти, Wi-Fi та номери деканату' },
-                  { key: 'teachers' as const, title: 'База викладачів', desc: 'Рейтинги, коментарі та контакти викладачів' },
-                  { key: 'marketplace' as const, title: 'Студентська біржа', desc: 'Допомога з лабораторними та курсовими' },
-                  { key: 'airAlerts' as const, title: 'Повітряні тривоги', desc: 'Віджет тривог для вашої області' },
-                ].map((m) => (
+                {WORKSPACE_MODULES.map((m) => (
                   <label
                     key={m.key}
                     className="flex items-start justify-between gap-3 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 cursor-pointer"
                   >
                     <div>
-                      <div className="text-xs font-bold">{m.title}</div>
+                      <div className="text-xs font-bold">{m.label}</div>
                       <div className="text-[11px] text-slate-500 mt-0.5">{m.desc}</div>
                     </div>
                     <input

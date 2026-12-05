@@ -14,6 +14,9 @@ export interface GroupSubgroup {
 }
 
 export interface GroupFeatures {
+  schedule: boolean;
+  links: boolean;
+  announcements: boolean;
   teachers: boolean;
   marketplace: boolean;
   notes: boolean;
@@ -105,6 +108,9 @@ export function buildDefaultGroupSettings(
     alertDistrict: '',
     notesPolicy: 'all',
     features: {
+      schedule: true,
+      links: true,
+      announcements: true,
       teachers: institutionType !== 'school',
       marketplace: institutionType === 'university' || institutionType === 'college',
       notes: true,

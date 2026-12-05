@@ -259,6 +259,9 @@ export interface GroupSubgroup {
 }
 
 export interface GroupFeatures {
+  schedule?: boolean;
+  links?: boolean;
+  announcements?: boolean;
   teachers: boolean;
   marketplace: boolean;
   notes: boolean;

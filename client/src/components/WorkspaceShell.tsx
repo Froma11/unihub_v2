@@ -56,6 +56,7 @@ import {
   resolveEffectiveSaturdayDay,
 } from '../utils/scheduleUtils';
 import { extractDisciplinesFromSchedule } from '../hooks/useGroupData';
+import { normalizeGroupFeatures } from '../utils/groupFeatures';
 
 export interface WorkspaceActions {
   onUpdateGroup: (patch: {
@@ -186,12 +187,23 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   const canCreateNotes =
     isDemo || canModerate || (group.settings.notesPolicy || 'all') === 'all';
 
-  const features = group.settings.features || {
-    teachers: true,
-    marketplace: true,
-    notes: true,
-    airAlerts: true,
-  };
+  const features = useMemo(
+    () => normalizeGroupFeatures(group.settings?.features),
+    [group.settings?.features]
+  );
+
+  useEffect(() => {
+    if (
+      (activeTab === 'schedule' && !features.schedule) ||
+      (activeTab === 'links' && !features.links) ||
+      (activeTab === 'announcements' && !features.announcements) ||
+      (activeTab === 'notes' && !features.notes) ||
+      (activeTab === 'teachers' && !features.teachers) ||
+      (activeTab === 'marketplace' && !features.marketplace)
+    ) {
+      setActiveTab('dashboard');
+    }
+  }, [activeTab, features]);
 
   const isParityEnabled = group.settings.parityEnabled !== false;
   const saturdayConfig: SaturdayConfig = group.settings.saturdayConfig || {
@@ -405,10 +417,13 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                   if (canEditSchedule) setSubjectToEdit(subj);
                 }}
                 onViewAllWeek={() => setActiveTab('schedule')}
-                onNavigateLinks={() => setActiveTab('links')}
-                onNavigateNotes={features.notes !== false ? () => setActiveTab('notes') : undefined}
-                onNavigateTeachers={features.teachers !== false ? () => setActiveTab('teachers') : undefined}
-                onNavigateAnnouncements={() => setActiveTab('announcements')}
+                onNavigateLinks={features.links ? () => setActiveTab('links') : undefined}
+                onNavigateNotes={features.notes ? () => setActiveTab('notes') : undefined}
+                onNavigateTeachers={features.teachers ? () => setActiveTab('teachers') : undefined}
+                onNavigateAnnouncements={features.announcements ? () => setActiveTab('announcements') : undefined}
+                showScheduleModule={features.schedule}
+                showLinksModule={features.links}
+                showAnnouncementsModule={features.announcements}
                 announcements={announcements}
                 canManageAnnouncements={canModerate}
                 onQuickSimulate={handleQuickSimulate}
@@ -429,76 +444,82 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               />
             </div>
 
-            <div className={activeTab === 'announcements' ? 'block' : 'hidden'}>
-              <AnnouncementsView
-                announcements={announcements}
-                canManage={canModerate}
-                onCreateAnnouncement={actions.onCreateAnnouncement}
-                onUpdateAnnouncement={actions.onUpdateAnnouncement}
-                onDeleteAnnouncement={actions.onDeleteAnnouncement}
-              />
-            </div>
+            {features.announcements && (
+              <div className={activeTab === 'announcements' ? 'block' : 'hidden'}>
+                <AnnouncementsView
+                  announcements={announcements}
+                  canManage={canModerate}
+                  onCreateAnnouncement={actions.onCreateAnnouncement}
+                  onUpdateAnnouncement={actions.onUpdateAnnouncement}
+                  onDeleteAnnouncement={actions.onDeleteAnnouncement}
+                />
+              </div>
+            )}
 
-            <div className={activeTab === 'schedule' ? 'block' : 'hidden'}>
-              <WeeklyScheduleGrid
-                schedule={schedule}
-                effectiveDate={localDate}
-                currentWeekType={currentWeekType}
-                filterWeek={filterWeek}
-                setFilterWeek={setFilterWeek}
-                onEdit={(subj) => {
-                  if (canEditSchedule) setSubjectToEdit(subj);
-                }}
-                onAddSlot={(day, slotId, weekType = 'all', subgroupId) => {
-                  if (!canEditSchedule) return;
-                  setAddModalDefaults({
-                    open: true,
-                    day,
-                    slotId,
-                    weekType,
-                    subgroupId,
-                  });
-                }}
-                onClearDay={canEditSchedule ? (day) => void actions.onClearDaySchedule(day) : undefined}
-                currentActivePairId={activeClassInfo.currentClass?.id}
-                isEditMode={isEditMode}
-                setIsEditMode={setIsEditMode}
-                canEditSchedule={canEditSchedule}
-                timeSlots={timezone.timeSlots}
-                dayTimeSlots={timezone.dayTimeSlots}
-                timezone={timezone}
-                onOpenTimezoneModal={() => setIsTimezoneOpen(true)}
-                saturdayConfig={saturdayConfig}
-                saturdayMappedDay={saturdayMappedDay}
-                onOpenSaturdayModal={() => setIsSaturdayOpen(true)}
-                onOpenBellsModal={() => setIsBellsOpen(true)}
-                isParityEnabled={isParityEnabled}
-                selectedElectiveId={selectedSubgroupId}
-                onOpenElectivesModal={() => setActiveTab('profile')}
-              />
-            </div>
+            {features.schedule && (
+              <div className={activeTab === 'schedule' ? 'block' : 'hidden'}>
+                <WeeklyScheduleGrid
+                  schedule={schedule}
+                  effectiveDate={localDate}
+                  currentWeekType={currentWeekType}
+                  filterWeek={filterWeek}
+                  setFilterWeek={setFilterWeek}
+                  onEdit={(subj) => {
+                    if (canEditSchedule) setSubjectToEdit(subj);
+                  }}
+                  onAddSlot={(day, slotId, weekType = 'all', subgroupId) => {
+                    if (!canEditSchedule) return;
+                    setAddModalDefaults({
+                      open: true,
+                      day,
+                      slotId,
+                      weekType,
+                      subgroupId,
+                    });
+                  }}
+                  onClearDay={canEditSchedule ? (day) => void actions.onClearDaySchedule(day) : undefined}
+                  currentActivePairId={activeClassInfo.currentClass?.id}
+                  isEditMode={isEditMode}
+                  setIsEditMode={setIsEditMode}
+                  canEditSchedule={canEditSchedule}
+                  timeSlots={timezone.timeSlots}
+                  dayTimeSlots={timezone.dayTimeSlots}
+                  timezone={timezone}
+                  onOpenTimezoneModal={() => setIsTimezoneOpen(true)}
+                  saturdayConfig={saturdayConfig}
+                  saturdayMappedDay={saturdayMappedDay}
+                  onOpenSaturdayModal={() => setIsSaturdayOpen(true)}
+                  onOpenBellsModal={() => setIsBellsOpen(true)}
+                  isParityEnabled={isParityEnabled}
+                  selectedElectiveId={selectedSubgroupId}
+                  onOpenElectivesModal={() => setActiveTab('profile')}
+                />
+              </div>
+            )}
 
-            <div className={activeTab === 'links' ? 'block' : 'hidden'}>
-              <LinksDirectory
-                schedule={schedule}
-                disciplines={disciplines}
-                onUpdateSubject={(item, syncAll) => void actions.onUpdateScheduleItem(item, syncAll)}
-                onUpdateBatch={(items) => {
-                  void Promise.all(items.map((it) => actions.onUpdateScheduleItem(it, false)));
-                }}
-                onAddSubjectToSchedule={(item) => void actions.onAddScheduleItem(item)}
-                onExportJson={handleExportJson}
-                onImportJson={(json) => void handleImportJson(json)}
-                isEditMode={isEditMode}
-                setIsEditMode={setIsEditMode}
-                canEditSchedule={canEditSchedule}
-                discordUrl={group.settings.discordUrl}
-                timeSlots={timezone.timeSlots}
-                subgroups={group.settings.subgroups}
-                selectedSubgroupId={selectedSubgroupId}
-                onOpenSubgroupsModal={() => setActiveTab('profile')}
-              />
-            </div>
+            {features.links && (
+              <div className={activeTab === 'links' ? 'block' : 'hidden'}>
+                <LinksDirectory
+                  schedule={schedule}
+                  disciplines={disciplines}
+                  onUpdateSubject={(item, syncAll) => void actions.onUpdateScheduleItem(item, syncAll)}
+                  onUpdateBatch={(items) => {
+                    void Promise.all(items.map((it) => actions.onUpdateScheduleItem(it, false)));
+                  }}
+                  onAddSubjectToSchedule={(item) => void actions.onAddScheduleItem(item)}
+                  onExportJson={handleExportJson}
+                  onImportJson={(json) => void handleImportJson(json)}
+                  isEditMode={isEditMode}
+                  setIsEditMode={setIsEditMode}
+                  canEditSchedule={canEditSchedule}
+                  discordUrl={group.settings.discordUrl}
+                  timeSlots={timezone.timeSlots}
+                  subgroups={group.settings.subgroups}
+                  selectedSubgroupId={selectedSubgroupId}
+                  onOpenSubgroupsModal={() => setActiveTab('profile')}
+                />
+              </div>
+            )}
 
             {features.notes !== false && (
               <div className={activeTab === 'notes' ? 'block' : 'hidden'}>
@@ -626,11 +647,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
       <MobileBottomNav
         activeTab={activeTab}
         setActiveTab={setActiveTab}
-        features={{
-          notes: features.notes !== false,
-          teachers: features.teachers !== false,
-          marketplace: features.marketplace !== false,
-        }}
+        features={features}
       />
 
       {/* Lazy / On-Demand Modals */}

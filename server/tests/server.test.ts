@@ -8,6 +8,7 @@ vi.hoisted(() => {
 import { hashPassword, verifyPassword, generateInviteCode, slugifyGroupName } from '../src/auth/crypto.js';
 import { hasMinRole } from '../src/auth/rbac.js';
 import { evaluateCachedRegionStatus, parseUbillingAlertsPayload } from '../src/alerts.js';
+import { buildDefaultGroupSettings } from '../src/defaults.js';
 
 describe('crypto helpers', () => {
   it('hashes and verifies password with scrypt', async () => {
@@ -59,5 +60,31 @@ describe('multi-region air alert parser', () => {
     expect(evaluateCachedRegionStatus(map.get('Львівська область'), 'Львівська область', 'Львівський район').isAlert).toBe(true);
     expect(evaluateCachedRegionStatus(map.get('Львівська область'), 'Львівська область', 'Стрийський район').isAlert).toBe(false);
     expect(evaluateCachedRegionStatus(map.get('Одеська область'), 'Одеська область').isAlert).toBe(false);
+  });
+});
+
+describe('default group features', () => {
+  it('includes all 7 workspace modules in default settings', () => {
+    const uni = buildDefaultGroupSettings('university');
+    expect(uni.features).toEqual({
+      schedule: true,
+      links: true,
+      announcements: true,
+      teachers: true,
+      marketplace: true,
+      notes: true,
+      airAlerts: true,
+    });
+
+    const school = buildDefaultGroupSettings('school');
+    expect(school.features).toEqual({
+      schedule: true,
+      links: true,
+      announcements: true,
+      teachers: false,
+      marketplace: false,
+      notes: true,
+      airAlerts: true,
+    });
   });
 });

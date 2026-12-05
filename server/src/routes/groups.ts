@@ -15,6 +15,9 @@ const CreateGroupSchema = z.object({
   parityEnabled: z.boolean().optional(),
   features: z
     .object({
+      schedule: z.boolean().optional(),
+      links: z.boolean().optional(),
+      announcements: z.boolean().optional(),
       teachers: z.boolean().optional(),
       marketplace: z.boolean().optional(),
       notes: z.boolean().optional(),

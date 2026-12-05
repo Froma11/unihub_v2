@@ -13,41 +13,45 @@ import {
   ChevronRight,
   Megaphone
 } from 'lucide-react';
-import { ActiveTab } from '../types';
+import { ActiveTab, GroupFeatures } from '../types';
+import { normalizeGroupFeatures } from '../utils/groupFeatures';
 import { haptics } from '../utils/haptics';
 import { BottomSheetModal } from './BottomSheetModal';
 
 interface MobileBottomNavProps {
   activeTab: ActiveTab;
   setActiveTab: (tab: ActiveTab) => void;
-  features?: { teachers?: boolean; marketplace?: boolean; notes?: boolean };
+  features?: Partial<GroupFeatures>;
 }
 
 export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   activeTab,
   setActiveTab,
-  features = { teachers: true, marketplace: true, notes: true },
+  features: rawFeatures,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const features = normalizeGroupFeatures(rawFeatures);
 
-  // 4 Primary bottom bar buttons
-  const primaryTabs = [
+  // Primary bottom bar buttons (left of Menu / right of Menu)
+  const leftPrimaryTabs = [
     {
       id: 'dashboard' as ActiveTab,
       label: 'Сьогодні',
       icon: LayoutGrid,
     },
-    {
+    ...(features.schedule ? [{
       id: 'schedule' as ActiveTab,
       label: 'Розклад',
       icon: CalendarDays,
-    },
-    // Center Menu button is inserted between index 1 and 2
-    {
+    }] : []),
+  ];
+
+  const rightPrimaryTabs = [
+    ...(features.links ? [{
       id: 'links' as ActiveTab,
       label: 'Zoom',
       icon: Link2,
-    },
+    }] : []),
     {
       id: 'profile' as ActiveTab,
       label: 'Профіль',
@@ -57,16 +61,18 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
 
   // Secondary items shown inside the slide-up drawer menu
   const drawerItems = [
-    {
-      id: 'announcements' as ActiveTab,
-      label: 'Оголошення',
-      description: 'Важливі повідомлення від модераторів',
-      icon: Megaphone,
-      color: 'from-brand-green to-emerald-700',
-      textColor: 'text-emerald-500 dark:text-emerald-400',
-      bgSoft: 'bg-emerald-500/10 dark:bg-emerald-500/20',
-    },
-    ...(features.teachers !== false ? [
+    ...(features.announcements ? [
+      {
+        id: 'announcements' as ActiveTab,
+        label: 'Оголошення',
+        description: 'Важливі повідомлення від модераторів',
+        icon: Megaphone,
+        color: 'from-brand-green to-emerald-700',
+        textColor: 'text-emerald-500 dark:text-emerald-400',
+        bgSoft: 'bg-emerald-500/10 dark:bg-emerald-500/20',
+      }
+    ] : []),
+    ...(features.teachers ? [
       {
         id: 'teachers' as ActiveTab,
         label: 'Викладачі',
@@ -77,7 +83,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         bgSoft: 'bg-emerald-500/10 dark:bg-emerald-500/20',
       }
     ] : []),
-    ...(features.marketplace !== false ? [
+    ...(features.marketplace ? [
       {
         id: 'marketplace' as ActiveTab,
         label: 'Біржа робіт',
@@ -88,7 +94,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         bgSoft: 'bg-amber-500/10 dark:bg-amber-500/20',
       }
     ] : []),
-    ...(features.notes !== false ? [
+    ...(features.notes ? [
       {
         id: 'notes' as ActiveTab,
         label: 'Замітки та контакти',
@@ -126,8 +132,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
         className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200/80 dark:border-slate-800 px-2 py-1.5 flex items-center justify-around md:hidden shadow-2xl transition-colors"
         style={{ paddingBottom: 'max(env(safe-area-inset-bottom, 8px), 8px)' }}
       >
-        {/* Left 2 Buttons: Сьогодні & Розклад */}
-        {primaryTabs.slice(0, 2).map((tab) => {
+        {/* Left Buttons: Сьогодні & Розклад */}
+        {leftPrimaryTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
 
@@ -189,8 +195,8 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           </button>
         </div>
 
-        {/* Right 2 Buttons: Zoom & Профіль */}
-        {primaryTabs.slice(2).map((tab) => {
+        {/* Right Buttons: Zoom & Профіль */}
+        {rightPrimaryTabs.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
 

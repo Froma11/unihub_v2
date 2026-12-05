@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Settings,
   Users,
@@ -20,6 +20,7 @@ import {
   Save,
 } from 'lucide-react';
 import {
+  GroupFeatures,
   GroupMember,
   GroupRole,
   GroupSettings,
@@ -30,6 +31,7 @@ import {
   TimezoneInfo,
 } from '../types';
 import { apiRequest } from '../api/client';
+import { normalizeGroupFeatures, WORKSPACE_MODULES, WorkspaceFeatureKey } from '../utils/groupFeatures';
 import { UserAvatar } from './UserAvatar';
 
 interface SettingsViewProps {
@@ -113,7 +115,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [parityEnabled, setParityEnabled] = useState(group.settings.parityEnabled !== false);
   const [anchorWeekType, setAnchorWeekType] = useState<'num' | 'denom'>(group.settings.anchorWeekType || 'num');
   const [anchorMonday, setAnchorMonday] = useState(group.settings.anchorMonday || '');
-  const [features, setFeatures] = useState(group.settings.features);
+  const [features, setFeatures] = useState<Required<GroupFeatures>>(() =>
+    normalizeGroupFeatures(group.settings?.features)
+  );
+  const featuresRef = useRef<Required<GroupFeatures>>(features);
+  const [savingModuleKey, setSavingModuleKey] = useState<WorkspaceFeatureKey | null>(null);
+  const [modulesFeedback, setModulesFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [subgroups, setSubgroups] = useState<GroupSubgroup[]>(group.settings.subgroups || []);
   const [newSubgroupName, setNewSubgroupName] = useState('');
   const [regions, setRegions] = useState<string[]>(FALLBACK_REGIONS);
@@ -136,7 +143,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setParityEnabled(group.settings.parityEnabled !== false);
     setAnchorWeekType(group.settings.anchorWeekType || 'num');
     setAnchorMonday(group.settings.anchorMonday || '');
-    setFeatures(group.settings.features);
+    const normalizedFeatures = normalizeGroupFeatures(group.settings?.features);
+    featuresRef.current = normalizedFeatures;
+    setFeatures(normalizedFeatures);
     setSubgroups(group.settings.subgroups || []);
   }, [group]);
 
@@ -190,7 +199,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           parityEnabled,
           anchorWeekType,
           anchorMonday: anchorMonday || null,
-          features,
+          features: featuresRef.current,
           subgroups,
         },
       });
@@ -199,6 +208,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Помилка збереження' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleToggleFeature = async (key: WorkspaceFeatureKey, label: string) => {
+    if (!canModerate || savingModuleKey === key) return;
+    const prevFeatures = featuresRef.current;
+    const nextEnabled = !prevFeatures[key];
+    const nextFeatures: Required<GroupFeatures> = {
+      ...prevFeatures,
+      [key]: nextEnabled,
+    };
+
+    featuresRef.current = nextFeatures;
+    setFeatures(nextFeatures);
+    setSavingModuleKey(key);
+    setModulesFeedback(null);
+
+    try {
+      await onUpdateGroup({
+        settings: {
+          features: nextFeatures,
+        },
+      });
+      setModulesFeedback({
+        type: 'ok',
+        text: `Модуль «${label}» ${nextEnabled ? 'увімкнено' : 'вимкнено'}`,
+      });
+    } catch (err) {
+      featuresRef.current = prevFeatures;
+      setFeatures(prevFeatures);
+      setModulesFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Не вдалося оновити модуль',
+      });
+    } finally {
+      setSavingModuleKey(null);
     }
   };
 
@@ -611,24 +656,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* 3. Workspace General Settings & Modules (Owner / Moderator) */}
       {canModerate && (
-        <form
-          onSubmit={handleSaveGeneral}
-          className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-5"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-              <Siren className="w-5 h-5 text-brand-green" />
-              <span>Налаштування групи, модулів та тривог</span>
-            </h3>
-            <button
-              type="submit"
-              disabled={saving}
-              className="px-4 py-2 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
-            >
-              <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Збереження...' : 'Зберегти'}</span>
-            </button>
-          </div>
+        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-5">
+          <form onSubmit={handleSaveGeneral} className="space-y-5">
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Siren className="w-5 h-5 text-brand-green" />
+                <span>Налаштування групи, модулів та тривог</span>
+              </h3>
+              <button
+                type="submit"
+                disabled={saving}
+                className="px-4 py-2 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5"
+              >
+                <Save className="w-3.5 h-3.5" />
+                <span>{saving ? 'Збереження...' : 'Зберегти'}</span>
+              </button>
+            </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -768,32 +811,72 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </select>
             </div>
           </div>
+          </form>
 
-          {/* Feature Modules */}
-          <div className="pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-2.5">
-              Активні модулі простору
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-              {[
-                { key: 'notes' as const, label: 'Замітки & Контакти' },
-                { key: 'teachers' as const, label: 'База викладачів' },
-                { key: 'marketplace' as const, label: 'Студентська біржа' },
-                { key: 'airAlerts' as const, label: 'Тривоги (Україна)' },
-              ].map((m) => (
-                <label
-                  key={m.key}
-                  className="flex items-center justify-between gap-2 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 cursor-pointer"
+          {/* Feature Modules (instant toggle persistence) */}
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  Активні модулі простору
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Увімкнення або вимкнення застосовується миттєво для всіх учасників
+                </div>
+              </div>
+              {modulesFeedback && (
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-1 rounded-xl border ${
+                    modulesFeedback.type === 'ok'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                      : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                  }`}
                 >
-                  <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{m.label}</span>
-                  <input
-                    type="checkbox"
-                    checked={features[m.key]}
-                    onChange={(e) => setFeatures({ ...features, [m.key]: e.target.checked })}
-                    className="accent-brand-green"
-                  />
-                </label>
-              ))}
+                  {modulesFeedback.text}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {WORKSPACE_MODULES.map((m) => {
+                const enabled = features[m.key];
+                const isUpdating = savingModuleKey === m.key;
+                return (
+                  <button
+                    key={m.key}
+                    type="button"
+                    role="switch"
+                    aria-checked={enabled}
+                    disabled={isUpdating}
+                    onClick={() => void handleToggleFeature(m.key, m.label)}
+                    className={`flex items-center justify-between gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
+                      enabled
+                        ? 'border-emerald-500/35 bg-emerald-50/40 dark:bg-emerald-950/20 hover:border-emerald-500/60'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 hover:border-slate-300 dark:hover:border-slate-600 opacity-85'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
+                        {m.label}
+                      </div>
+                      <div className="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1 mt-0.5">
+                        {m.desc}
+                      </div>
+                    </div>
+                    <span
+                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                        enabled ? 'bg-brand-green' : 'bg-slate-300 dark:bg-slate-600'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white shadow transition-transform ${
+                          enabled ? 'translate-x-[18px]' : 'translate-x-1'
+                        }`}
+                      />
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -841,7 +924,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             </div>
           </div>
-        </form>
+        </div>
       )}
 
       {/* 4. Danger Zone (Owner Only) */}

@@ -17,6 +17,7 @@ import {
   Megaphone,
 } from 'lucide-react';
 import { ActiveTab, AuthUser, GroupSummary } from '../types';
+import { normalizeGroupFeatures } from '../utils/groupFeatures';
 import { UserAvatar } from './UserAvatar';
 
 interface SidebarProps {
@@ -62,21 +63,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [copiedInvite, setCopiedInvite] = useState(false);
 
-  const features = group.settings?.features || {
-    teachers: true,
-    marketplace: true,
-    notes: true,
-    airAlerts: true,
-  };
+  const features = normalizeGroupFeatures(group.settings?.features);
 
   const navItems: { id: ActiveTab; label: string; icon: React.ComponentType<{ className?: string }>; visible: boolean }[] = [
     { id: 'dashboard', label: 'Огляд', icon: LayoutDashboard, visible: true },
-    { id: 'announcements', label: 'Оголошення', icon: Megaphone, visible: true },
-    { id: 'schedule', label: 'Розклад', icon: CalendarDays, visible: true },
-    { id: 'links', label: 'Дисципліни', icon: Link2, visible: true },
-    { id: 'notes', label: 'Замітки', icon: BookMarked, visible: features.notes !== false },
-    { id: 'teachers', label: 'Викладачі', icon: GraduationCap, visible: features.teachers !== false },
-    { id: 'marketplace', label: 'Біржа', icon: Briefcase, visible: features.marketplace !== false },
+    { id: 'announcements', label: 'Оголошення', icon: Megaphone, visible: features.announcements },
+    { id: 'schedule', label: 'Розклад', icon: CalendarDays, visible: features.schedule },
+    { id: 'links', label: 'Дисципліни', icon: Link2, visible: features.links },
+    { id: 'notes', label: 'Замітки', icon: BookMarked, visible: features.notes },
+    { id: 'teachers', label: 'Викладачі', icon: GraduationCap, visible: features.teachers },
+    { id: 'marketplace', label: 'Біржа', icon: Briefcase, visible: features.marketplace },
     { id: 'profile', label: 'Профіль', icon: User, visible: true },
     { id: 'settings', label: 'Налаштування', icon: Settings, visible: true },
   ];
