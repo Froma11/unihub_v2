@@ -94,7 +94,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside
       className={`hidden md:flex flex-col shrink-0 sticky top-4 h-[calc(100vh-2rem)] rounded-3xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 shadow-card transition-all duration-300 ${
-        isCollapsed ? 'w-[84px] p-3' : 'w-[264px] p-4'
+        isCollapsed ? 'w-[88px] p-3' : 'w-[280px] p-4'
       }`}
     >
       {/* Top Brand + Collapse toggle */}
@@ -134,7 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Navigation Links + Group Context & Invite Card below Settings */}
       <div className="mt-4 flex-1 overflow-y-auto pr-0.5 space-y-4">
-        <nav className="space-y-1">
+        <nav className="space-y-1.5">
           {navItems
             .filter((item) => item.visible)
             .map((item) => {
@@ -146,15 +146,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   type="button"
                   onClick={() => onSelectTab(item.id)}
                   title={isCollapsed ? item.label : undefined}
-                  className={`w-full flex items-center gap-3 rounded-2xl transition-all font-bold text-xs ${
-                    isCollapsed ? 'justify-center px-2 py-3' : 'px-3.5 py-2.5'
+                  className={`w-full flex items-center gap-3.5 rounded-2xl transition-all font-bold text-sm ${
+                    isCollapsed ? 'justify-center px-2 py-3.5' : 'px-4 py-3'
                   } ${
                     isActive
                       ? 'bg-brand-green text-white shadow-md shadow-brand-green/25'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <Icon className="w-4 h-4 shrink-0" />
+                  <Icon className="w-[18px] h-[18px] shrink-0" />
                   {!isCollapsed && <span className="truncate">{item.label}</span>}
                 </button>
               );
@@ -162,16 +162,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
 
         {!isCollapsed && (
-          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-2.5">
+          <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60 space-y-3">
             <div className="flex items-center justify-between gap-2">
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${roleMeta.cls}`}>
+              <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${roleMeta.cls}`}>
                 {isDemo ? 'Демо' : roleMeta.label}
               </span>
               {onOpenOnlineModal && (
                 <button
                   type="button"
                   onClick={onOpenOnlineModal}
-                  className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 hover:underline"
                 >
                   <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   <span>{onlineCount} онлайн</span>
@@ -183,7 +183,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <select
                 value={group.slug}
                 onChange={(e) => onSwitchGroup(e.target.value)}
-                className="w-full px-2.5 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:border-brand-green cursor-pointer"
+                className="w-full px-3 py-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-sm font-bold text-slate-900 dark:text-white focus:outline-none focus:border-brand-green cursor-pointer"
               >
                 {allGroups.map((g) => (
                   <option key={g.id} value={g.slug}>
@@ -192,33 +192,33 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 ))}
               </select>
             ) : (
-              <div className="text-xs font-bold text-slate-900 dark:text-white truncate px-0.5" title={group.name}>
+              <div className="text-sm font-bold text-slate-900 dark:text-white truncate px-0.5" title={group.name}>
                 {group.name}
               </div>
             )}
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-2">
               {!isDemo && group.inviteEnabled && group.inviteCode && (
                 <button
                   type="button"
                   onClick={handleCopyInvite}
-                  className={`flex-1 py-1.5 px-2.5 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 transition-all ${
+                  className={`flex-1 py-2 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                     copiedInvite
                       ? 'bg-emerald-600 text-white'
                       : 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-brand-green'
                   }`}
                 >
-                  {copiedInvite ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedInvite ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedInvite ? 'Скопійовано!' : 'Інвайт'}</span>
                 </button>
               )}
               <button
                 type="button"
                 onClick={onGoWorkspaces}
-                className="py-1.5 px-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand-green text-[11px] font-bold flex items-center justify-center gap-1"
+                className="py-2 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand-green text-xs font-bold flex items-center justify-center gap-1.5"
                 title="Мої групи"
               >
-                <Layers className="w-3.5 h-3.5" />
+                <Layers className="w-4 h-4" />
                 {!isDemo && !group.inviteEnabled && <span>Групи</span>}
               </button>
             </div>
@@ -232,18 +232,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={() => onSelectTab('profile')}
           title={isCollapsed ? user?.nickname || 'Профіль' : undefined}
-          className={`flex items-center gap-2.5 min-w-0 flex-1 p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
+          className={`flex items-center gap-3 min-w-0 flex-1 p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
             isCollapsed ? 'justify-center' : 'text-left'
           }`}
         >
-          <UserAvatar src={user?.avatarUrl} alt={user?.nickname || 'Гість'} sizeClass="w-8 h-8" roundedClass="rounded-full" iconClass="w-4 h-4" />
+          <UserAvatar src={user?.avatarUrl} alt={user?.nickname || 'Гість'} sizeClass="w-9 h-9" roundedClass="rounded-full" iconClass="w-4 h-4" />
           {!isCollapsed && (
             <div className="min-w-0">
-              <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+              <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
                 {user?.nickname || 'Гість'}
               </div>
-              <div className="text-[10px] text-slate-400 truncate flex items-center gap-1">
-                <Users className="w-3 h-3" /> {group.memberCount} уч.
+              <div className="text-[11px] text-slate-400 truncate flex items-center gap-1">
+                <Users className="w-3.5 h-3.5" /> {group.memberCount} уч.
               </div>
             </div>
           )}
