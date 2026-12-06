@@ -722,11 +722,21 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.code(409).send({ error: 'Цей Telegram-акаунт вже привʼязаний до іншого профілю' });
     }
 
+    let nextAvatarUrl = user.avatarUrl;
+    if (!nextAvatarUrl) {
+      nextAvatarUrl =
+        (await saveRemoteAvatar(parsed.data.photo_url)) ||
+        (await saveTelegramBotProfileAvatar(tgId, config.telegramBotToken));
+    }
+
     await query(
       `UPDATE users
-       SET telegram_id = $1, telegram_username = COALESCE($2, telegram_username), updated_at = now()
-       WHERE id = $3`,
-      [tgId, parsed.data.username || null, user.id]
+       SET telegram_id = $1,
+           telegram_username = COALESCE($2, telegram_username),
+           avatar_url = COALESCE(avatar_url, $3),
+           updated_at = now()
+       WHERE id = $4`,
+      [tgId, parsed.data.username || null, nextAvatarUrl, user.id]
     );
 
     return {
@@ -734,6 +744,35 @@ export async function authRoutes(app: FastifyInstance) {
       telegramLinked: true,
       telegramUsername: parsed.data.username || user.telegramUsername,
     };
+  });
+
+  // Unlink Telegram account (only if user has email or Google login available)
+  app.post('/api/auth/telegram/unlink', async (req, reply) => {
+    const user = await requireAuth(req, reply);
+    if (!user) return;
+
+    const rowRes = await query<{ email: string | null; google_sub: string | null }>(
+      'SELECT email, google_sub FROM users WHERE id = $1',
+      [user.id]
+    );
+    const row = rowRes.rows[0];
+    if (!row || (!row.email && !row.google_sub)) {
+      return reply.code(400).send({
+        error: 'Не можна відвʼязати Telegram, якщо це єдиний спосіб входу в акаунт',
+      });
+    }
+
+    await query(
+      `UPDATE users
+       SET telegram_id = NULL,
+           telegram_username = NULL,
+           telegram_notifications = jsonb_set(COALESCE(telegram_notifications, '{"enabled":false,"leadMinutes":10}'::jsonb), '{enabled}', 'false'::jsonb),
+           updated_at = now()
+       WHERE id = $1`,
+      [user.id]
+    );
+
+    return { success: true };
   });
 
   // Send a test Telegram class reminder to the current user

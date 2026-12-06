@@ -35,7 +35,7 @@ import {
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { normalizeGroupFeatures, WORKSPACE_MODULES, WorkspaceFeatureKey } from '../utils/groupFeatures';
-import { loadTelegramWidgetScript } from '../utils/telegram';
+import { triggerTelegramLoginAuth } from '../utils/telegram';
 import { UserAvatar } from './UserAvatar';
 
 interface SettingsViewProps {
@@ -249,38 +249,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!providers.telegramBotId || isDemo) return;
     setTgFeedback(null);
     setTgSaving(true);
-    try {
-      await loadTelegramWidgetScript();
-      if (!window.Telegram?.Login?.auth) {
-        throw new Error('Telegram SDK недоступний');
-      }
-      window.Telegram.Login.auth(
-        { bot_id: Number(providers.telegramBotId), request_access: 'write' },
-        async (authData) => {
-          if (!authData) {
-            setTgSaving(false);
-            return;
-          }
-          try {
-            await linkTelegramWidget(authData);
-            setTgFeedback({ type: 'ok', text: 'Telegram успішно підключено! Тепер можна увімкнути сповіщення.' });
-          } catch (err) {
-            setTgFeedback({
-              type: 'err',
-              text: err instanceof Error ? err.message : 'Помилка привʼязки Telegram',
-            });
-          } finally {
-            setTgSaving(false);
-          }
+    await triggerTelegramLoginAuth(
+      providers.telegramBotId,
+      async (authData) => {
+        try {
+          await linkTelegramWidget(authData);
+          setTgFeedback({ type: 'ok', text: 'Telegram успішно підключено! Тепер можна увімкнути сповіщення.' });
+        } catch (err) {
+          setTgFeedback({
+            type: 'err',
+            text: err instanceof Error ? err.message : 'Помилка привʼязки Telegram',
+          });
         }
-      );
-    } catch (err) {
-      setTgSaving(false);
-      setTgFeedback({
-        type: 'err',
-        text: err instanceof Error ? err.message : 'Не вдалося відкрити авторизацію Telegram',
-      });
-    }
+      },
+      () => setTgSaving(false)
+    );
   };
 
   useEffect(() => {

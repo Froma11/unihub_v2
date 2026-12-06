@@ -18,24 +18,10 @@ import { useTheme } from '../hooks/useTheme';
 import { apiRequest } from '../api/client';
 import { InvitePreview } from '../types';
 import { InteractiveBackgroundGrid } from '../components/InteractiveBackgroundGrid';
-import { loadTelegramWidgetScript } from '../utils/telegram';
+import { extractTelegramHashResult, triggerTelegramLoginAuth } from '../utils/telegram';
 
 interface AuthPageProps {
   defaultMode?: 'login' | 'register';
-}
-
-function extractTelegramHashResult(): Record<string, unknown> | null {
-  try {
-    const match = window.location.hash.match(/[#?&]tgAuthResult=([A-Za-z0-9\-_=]+)$/);
-    if (!match) return null;
-    let b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
-    while (b64.length % 4) b64 += '=';
-    const json = window.atob(b64);
-    window.history.replaceState(null, '', window.location.pathname + window.location.search);
-    return JSON.parse(json) as Record<string, unknown>;
-  } catch {
-    return null;
-  }
 }
 
 export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => {
@@ -106,30 +92,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => 
     if (!providers.telegramBotId) return;
     setError(null);
     setTgLoading(true);
-    try {
-      await loadTelegramWidgetScript();
-      if (!window.Telegram?.Login?.auth) {
-        throw new Error('Telegram SDK недоступний');
-      }
-      window.Telegram.Login.auth(
-        { bot_id: Number(providers.telegramBotId), request_access: 'write' },
-        (authData) => {
-          if (!authData) {
-            setTgLoading(false);
-            return;
-          }
-          void finishTelegramAuth(authData);
-        }
-      );
-    } catch {
-      // Fallback direct redirect if script/popup blocked
-      const url = `https://oauth.telegram.org/auth?bot_id=${encodeURIComponent(
-        providers.telegramBotId
-      )}&origin=${encodeURIComponent(window.location.origin)}&request_access=write&return_to=${encodeURIComponent(
-        window.location.href
-      )}`;
-      window.location.href = url;
-    }
+    await triggerTelegramLoginAuth(
+      providers.telegramBotId,
+      (authData) => finishTelegramAuth(authData),
+      () => setTgLoading(false)
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

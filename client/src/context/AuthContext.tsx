@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { AuthProviders, AuthUser, GroupSummary, TelegramNotificationPrefs } from '../types';
 import { apiRequest } from '../api/client';
-import { getTelegramInitData } from '../utils/telegram';
+import { extractTelegramHashResult, getTelegramInitData } from '../utils/telegram';
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -14,6 +14,7 @@ interface AuthContextValue {
   registerEmail: (email: string, password: string, nickname: string, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
   loginTelegramWidget: (payload: Record<string, unknown>, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
   linkTelegramWidget: (payload: Record<string, unknown>) => Promise<void>;
+  unlinkTelegram: () => Promise<void>;
   sendTestTelegramNotification: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (updates: {
@@ -77,6 +78,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setProviders(prov);
 
         if (me.user) {
+          const hashTgUser = extractTelegramHashResult();
+          if (hashTgUser && !me.user.telegramLinked) {
+            try {
+              await apiRequest('/api/auth/telegram/link', {
+                method: 'POST',
+                body: JSON.stringify(hashTgUser),
+              });
+              const refreshed = await apiRequest<{ user: AuthUser | null; groups: GroupSummary[] }>('/api/auth/me');
+              if (mounted) {
+                setUser(refreshed.user);
+                setGroups(refreshed.groups || []);
+              }
+              return;
+            } catch {}
+          }
           setUser(me.user);
           setGroups(me.groups || []);
         } else {
@@ -141,6 +157,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await apiRequest('/api/auth/telegram/link', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+    await refreshMe();
+  }, [refreshMe]);
+
+  const unlinkTelegram = useCallback(async () => {
+    await apiRequest('/api/auth/telegram/unlink', {
+      method: 'POST',
     });
     await refreshMe();
   }, [refreshMe]);
@@ -277,6 +300,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         registerEmail,
         loginTelegramWidget,
         linkTelegramWidget,
+        unlinkTelegram,
         sendTestTelegramNotification,
         logout,
         updateProfile,

@@ -47,6 +47,50 @@ export function loadTelegramWidgetScript(): Promise<void> {
   });
 }
 
+export function extractTelegramHashResult(): Record<string, unknown> | null {
+  try {
+    const match = window.location.hash.match(/[#?&]tgAuthResult=([A-Za-z0-9\-_=]+)$/);
+    if (!match) return null;
+    let b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+    while (b64.length % 4) b64 += '=';
+    const json = window.atob(b64);
+    window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    return JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
+}
+
+export async function triggerTelegramLoginAuth(
+  botId: string | number,
+  onSuccess: (authData: Record<string, unknown>) => Promise<void> | void,
+  onFinish?: () => void
+): Promise<void> {
+  try {
+    await loadTelegramWidgetScript();
+    if (!window.Telegram?.Login?.auth) {
+      throw new Error('Telegram SDK недоступний');
+    }
+    window.Telegram.Login.auth(
+      { bot_id: Number(botId), request_access: 'write' },
+      (authData) => {
+        if (!authData) {
+          onFinish?.();
+          return;
+        }
+        Promise.resolve(onSuccess(authData)).finally(() => onFinish?.());
+      }
+    );
+  } catch {
+    const url = `https://oauth.telegram.org/auth?bot_id=${encodeURIComponent(
+      String(botId)
+    )}&origin=${encodeURIComponent(window.location.origin)}&request_access=write&return_to=${encodeURIComponent(
+      window.location.href
+    )}`;
+    window.location.href = url;
+  }
+}
+
 export function initTelegramMiniApp() {
   try {
     const tg = typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;
