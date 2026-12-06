@@ -9,9 +9,10 @@ import {
   Bell,
   Globe,
   User,
+  FileCheck2,
 } from 'lucide-react';
 import { formatUkrainianDate } from '../utils/scheduleUtils';
-import { ActiveTab, AuthUser, DayOfWeek } from '../types';
+import { AcademicPeriodMode, ActiveTab, AuthUser, DayOfWeek } from '../types';
 import { AirAlertWidget } from './AirAlertWidget';
 import { AirAlertState } from '../hooks/useAirAlert';
 import { DiscordIcon } from './DiscordIcon';
@@ -34,6 +35,7 @@ interface TopNavbarProps {
   timezone?: UseTimezoneReturn;
   onOpenTimezoneModal?: () => void;
   saturdayMappedDay?: DayOfWeek | null;
+  academicMode?: AcademicPeriodMode;
 }
 
 export const TopNavbar: React.FC<TopNavbarProps> = ({
@@ -53,6 +55,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   timezone,
   onOpenTimezoneModal,
   saturdayMappedDay,
+  academicMode = 'study',
 }) => {
   const { dayName, formattedDate, timeString } = formatUkrainianDate(effectiveDate, saturdayMappedDay);
   const [timeHours, timeMinutes] = (timeString || '--:--').split(':');
@@ -67,6 +70,28 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             </div>
           </div>
           {showAirAlert && <AirAlertWidget alertState={alertState} />}
+
+          {academicMode === 'session' && (
+            <div
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-extrabold shadow-xs shrink-0"
+              title="У групі зараз триває сесія"
+            >
+              <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
+              <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+              <span className="hidden sm:inline">Триває сесія</span>
+              <span className="sm:hidden">Сесія</span>
+            </div>
+          )}
+
+          {academicMode === 'vacation' && (
+            <div
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-800 dark:text-sky-300 text-xs font-extrabold shadow-xs shrink-0"
+              title="У групі зараз канікули"
+            >
+              <Sun className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+              <span>Канікули</span>
+            </div>
+          )}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-3 shrink-0">

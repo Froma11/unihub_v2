@@ -20,8 +20,12 @@ import {
   Save,
   Send,
   ExternalLink,
+  BookOpen,
+  FileCheck2,
+  Sun,
 } from 'lucide-react';
 import {
+  AcademicPeriodMode,
   GroupFeatures,
   GroupMember,
   GroupRole,
@@ -127,6 +131,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [parityEnabled, setParityEnabled] = useState(group.settings.parityEnabled !== false);
   const [anchorWeekType, setAnchorWeekType] = useState<'num' | 'denom'>(group.settings.anchorWeekType || 'num');
   const [anchorMonday, setAnchorMonday] = useState(group.settings.anchorMonday || '');
+  const [academicMode, setAcademicMode] = useState<AcademicPeriodMode>(group.settings.academicMode || 'study');
+  const academicModeRef = useRef<AcademicPeriodMode>(academicMode);
+  const [savingAcademicMode, setSavingAcademicMode] = useState(false);
+  const [academicModeFeedback, setAcademicModeFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [features, setFeatures] = useState<Required<GroupFeatures>>(() =>
     normalizeGroupFeatures(group.settings?.features)
   );
@@ -161,6 +169,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setParityEnabled(group.settings.parityEnabled !== false);
     setAnchorWeekType(group.settings.anchorWeekType || 'num');
     setAnchorMonday(group.settings.anchorMonday || '');
+    const nextAcademicMode = group.settings.academicMode || 'study';
+    academicModeRef.current = nextAcademicMode;
+    setAcademicMode(nextAcademicMode);
     const normalizedFeatures = normalizeGroupFeatures(group.settings?.features);
     featuresRef.current = normalizedFeatures;
     setFeatures(normalizedFeatures);
@@ -334,6 +345,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           parityEnabled,
           anchorWeekType,
           anchorMonday: anchorMonday || null,
+          academicMode: academicModeRef.current,
           features: featuresRef.current,
           subgroups,
         },
@@ -343,6 +355,42 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setFeedback({ type: 'err', text: err instanceof Error ? err.message : 'Помилка збереження' });
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSelectAcademicMode = async (nextMode: AcademicPeriodMode) => {
+    if (!canModerate || savingAcademicMode || academicModeRef.current === nextMode) return;
+    const prevMode = academicModeRef.current;
+    academicModeRef.current = nextMode;
+    setAcademicMode(nextMode);
+    setSavingAcademicMode(true);
+    setAcademicModeFeedback(null);
+
+    const modeLabels: Record<AcademicPeriodMode, string> = {
+      study: 'Навчання',
+      session: 'Сесія',
+      vacation: 'Канікули',
+    };
+
+    try {
+      await onUpdateGroup({
+        settings: {
+          academicMode: nextMode,
+        },
+      });
+      setAcademicModeFeedback({
+        type: 'ok',
+        text: `Режим змінено на «${modeLabels[nextMode]}»`,
+      });
+    } catch (err) {
+      academicModeRef.current = prevMode;
+      setAcademicMode(prevMode);
+      setAcademicModeFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Не вдалося змінити режим періоду',
+      });
+    } finally {
+      setSavingAcademicMode(false);
     }
   };
 
@@ -1096,6 +1144,88 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </div>
           </form>
+
+          {/* Academic Period Mode (instant switch) */}
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  Режим навчального періоду
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Відображається в шапці та на головній сторінці; на канікулах паузяться нагадування про пари
+                </div>
+              </div>
+              {academicModeFeedback && (
+                <span
+                  className={`text-[11px] font-bold px-2.5 py-1 rounded-xl border ${
+                    academicModeFeedback.type === 'ok'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                      : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                  }`}
+                >
+                  {academicModeFeedback.text}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              {[
+                {
+                  key: 'study' as const,
+                  label: 'Навчання',
+                  desc: 'Звичайні пари за розкладом',
+                  icon: BookOpen,
+                  activeCls: 'border-brand-green/50 bg-emerald-50/60 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200 ring-1 ring-brand-green/25',
+                  iconCls: 'text-brand-green dark:text-emerald-400',
+                },
+                {
+                  key: 'session' as const,
+                  label: 'Сесія',
+                  desc: 'Заліки, іспити та консультації',
+                  icon: FileCheck2,
+                  activeCls: 'border-amber-500/60 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 ring-1 ring-amber-500/30',
+                  iconCls: 'text-amber-600 dark:text-amber-400',
+                },
+                {
+                  key: 'vacation' as const,
+                  label: 'Канікули',
+                  desc: 'Відпочинок без пар і сповіщень',
+                  icon: Sun,
+                  activeCls: 'border-sky-500/60 bg-sky-50/70 dark:bg-sky-950/30 text-sky-900 dark:text-sky-200 ring-1 ring-sky-500/30',
+                  iconCls: 'text-sky-600 dark:text-sky-400',
+                },
+              ].map((item) => {
+                const Icon = item.icon;
+                const active = academicMode === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    disabled={savingAcademicMode}
+                    onClick={() => void handleSelectAcademicMode(item.key)}
+                    className={`flex items-center gap-3 p-3.5 rounded-2xl border text-left transition-all cursor-pointer disabled:opacity-60 ${
+                      active
+                        ? item.activeCls
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 text-slate-700 dark:text-slate-300 hover:border-slate-300 dark:hover:border-slate-600'
+                    }`}
+                  >
+                    <div
+                      className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                        active ? 'bg-white/80 dark:bg-slate-900/60 shadow-2xs' : 'bg-white dark:bg-slate-900'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 ${active ? item.iconCls : 'text-slate-400'}`} />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold">{item.label}</div>
+                      <div className="text-[10px] opacity-75 line-clamp-1 mt-0.5">{item.desc}</div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
           {/* Feature Modules (instant toggle persistence) */}
           <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">

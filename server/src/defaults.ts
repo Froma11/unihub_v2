@@ -23,12 +23,15 @@ export interface GroupFeatures {
   airAlerts: boolean;
 }
 
+export type AcademicPeriodMode = 'study' | 'session' | 'vacation';
+
 export interface GroupSettings {
   timeSlots: TimeSlot[];
   dayTimeSlots: Record<string, TimeSlot[]>;
   parityEnabled: boolean;
   anchorMonday: string | null;
   anchorWeekType: 'num' | 'denom';
+  academicMode?: AcademicPeriodMode;
   saturdayConfig: {
     enabled: boolean;
     mode?: 'own' | 'duplicate';
@@ -98,6 +101,7 @@ export function buildDefaultGroupSettings(
     parityEnabled: institutionType === 'university',
     anchorMonday: null,
     anchorWeekType: 'denom',
+    academicMode: 'study',
     saturdayConfig: {
       enabled: false,
       mode: 'own',

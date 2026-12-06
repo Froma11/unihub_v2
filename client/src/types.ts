@@ -274,12 +274,15 @@ export interface GroupFeatures {
   airAlerts: boolean;
 }
 
+export type AcademicPeriodMode = 'study' | 'session' | 'vacation';
+
 export interface GroupSettings {
   timeSlots: TimeSlot[];
   dayTimeSlots: DayTimeSlots;
   parityEnabled: boolean;
   anchorMonday: string | null;
   anchorWeekType: 'num' | 'denom';
+  academicMode?: AcademicPeriodMode;
   saturdayConfig: SaturdayConfig;
   discordUrl: string;
   alertRegion: string;

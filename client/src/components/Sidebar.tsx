@@ -15,6 +15,8 @@ import {
   Layers,
   Users,
   Megaphone,
+  FileCheck2,
+  Sun,
 } from 'lucide-react';
 import { ActiveTab, AuthUser, GroupSummary } from '../types';
 import { normalizeGroupFeatures } from '../utils/groupFeatures';
@@ -90,6 +92,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const roleMeta = ROLE_LABELS[group.myRole] || ROLE_LABELS.member;
+  const academicMode = group.settings?.academicMode || 'study';
 
   return (
     <aside
@@ -194,6 +197,20 @@ export const Sidebar: React.FC<SidebarProps> = ({
             ) : (
               <div className="text-sm font-bold text-slate-900 dark:text-white truncate px-0.5" title={group.name}>
                 {group.name}
+              </div>
+            )}
+
+            {academicMode === 'session' && (
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold">
+                <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Зараз триває сесія</span>
+              </div>
+            )}
+
+            {academicMode === 'vacation' && (
+              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/30 text-sky-800 dark:text-sky-300 text-[11px] font-extrabold">
+                <Sun className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Зараз канікули</span>
               </div>
             )}
 

@@ -235,6 +235,7 @@ async function runNotificationTick(): Promise<void> {
     for (const [groupId, members] of byGroup.entries()) {
       const sample = members[0];
       const settings = sample.group_settings || {};
+      if (settings.academicMode === 'vacation') continue;
       const evalRes = evaluateKyivScheduleMoment(now, settings);
       if (!evalRes.effectiveDay || evalRes.activeSlots.length === 0) continue;
 

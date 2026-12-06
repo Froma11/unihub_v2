@@ -11,9 +11,10 @@ import {
   CheckCircle2, 
   Copy,
   Check,
-  RotateCw
+  RotateCw,
+  Sun,
 } from 'lucide-react';
-import { ActiveClassInfo, SubjectItem, TimeSlot } from '../types';
+import { AcademicPeriodMode, ActiveClassInfo, SubjectItem, TimeSlot } from '../types';
 import { TIME_SLOTS } from '../utils/scheduleConstants';
 import { PairProgressGauge } from './PairProgressGauge';
 import { trackPairClick } from '../utils/pairStats';
@@ -33,6 +34,7 @@ interface LivePairWidgetProps {
   canEditSchedule?: boolean;
   onOpenElectivesModal?: () => void;
   selectedElectiveName?: string;
+  academicMode?: AcademicPeriodMode;
 }
 
 export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
@@ -44,8 +46,33 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
   canEditSchedule = false,
   onOpenElectivesModal,
   selectedElectiveName,
+  academicMode = 'study',
 }) => {
   const [copiedLink, setCopiedLink] = React.useState<string | null>(null);
+
+  if (academicMode === 'vacation') {
+    return (
+      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-sky-600 via-cyan-600 to-emerald-600 text-white p-6 md:p-8 shadow-xl shadow-sky-900/15 flex flex-col sm:flex-row items-center justify-between gap-6 min-h-[175px]">
+        <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full bg-white/15 blur-3xl pointer-events-none" />
+        <div className="relative z-10 flex items-center gap-5">
+          <div className="w-14 h-14 rounded-2xl bg-white/15 border border-white/25 text-white flex items-center justify-center shrink-0 backdrop-blur-md shadow-inner">
+            <Sun className="w-7 h-7" />
+          </div>
+          <div>
+            <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-white/20 border border-white/25 text-white text-[11px] font-bold uppercase tracking-wider mb-1.5">
+              <span>Канікули</span>
+            </div>
+            <h3 className="text-xl md:text-2xl font-extrabold text-white tracking-tight font-display">
+              Зараз тривають канікули!
+            </h3>
+            <p className="text-xs md:text-sm text-sky-50/90 mt-1 max-w-lg leading-relaxed">
+              Звичайних занять за розкладом немає, нагадування поставлені на паузу. Відпочивайте та набирайтесь сил!
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const handleCopy = (url: string, type: string) => {
     navigator.clipboard.writeText(url);

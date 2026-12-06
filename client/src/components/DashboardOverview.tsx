@@ -7,9 +7,11 @@ import {
   Megaphone,
   Pin,
   Plus,
-  X
+  X,
+  FileCheck2,
+  Sun,
 } from 'lucide-react';
-import { SubjectItem, ActiveClassInfo, TimeSlot, DayOfWeek, SaturdayConfig, GroupAnnouncement } from '../types';
+import { AcademicPeriodMode, SubjectItem, ActiveClassInfo, TimeSlot, DayOfWeek, SaturdayConfig, GroupAnnouncement } from '../types';
 import { TIME_SLOTS } from '../utils/scheduleConstants';
 import { getDayOfWeekKey, getMappedDayUkrainianLabel, getWeekTypeLabel } from '../utils/scheduleUtils';
 import { LivePairWidget } from './LivePairWidget';
@@ -49,6 +51,7 @@ interface DashboardOverviewProps {
   onOpenElectivesModal?: () => void;
   selectedElectiveName?: string;
   selectedElectiveId?: string;
+  academicMode?: AcademicPeriodMode;
 }
 
 function formatRelativeTimeUk(timestamp: number): string {
@@ -71,7 +74,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onEditSubject,
   onViewAllWeek,
   onNavigateLinks,
-  onNavigateNotes: _onNavigateNotes,
+  onNavigateNotes,
   onNavigateTeachers: _onNavigateTeachers,
   onNavigateAnnouncements,
   showScheduleModule = true,
@@ -94,6 +97,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onOpenElectivesModal,
   selectedElectiveName,
   selectedElectiveId,
+  academicMode = 'study',
 }) => {
   const currentDayKey = getDayOfWeekKey(effectiveDate, saturdayConfig);
   const targetDay =
@@ -199,6 +203,72 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
         </div>
       )}
 
+      {/* Academic Period Mode Banner (Session / Vacation) */}
+      {academicMode === 'session' && (
+        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-rose-500/10 dark:from-amber-950/60 dark:via-orange-950/40 dark:to-slate-900 border border-amber-500/35 px-5 py-4 sm:px-6 sm:py-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-amber-500 text-white flex items-center justify-center shadow-md shadow-amber-500/25 shrink-0">
+              <FileCheck2 className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                <span>Зараз іде сесія</span>
+              </div>
+              <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
+                Період заліків, іспитів та консультацій
+              </h3>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                Перевіряйте актуальні оголошення та замітки групи щодо часу здачі та посилань.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {showAnnouncementsModule && onNavigateAnnouncements && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.selection();
+                  onNavigateAnnouncements();
+                }}
+                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-colors cursor-pointer"
+              >
+                Оголошення
+              </button>
+            )}
+            {onNavigateNotes && (
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.selection();
+                  onNavigateNotes();
+                }}
+                className="px-3.5 py-2 rounded-xl bg-white/80 dark:bg-slate-800 border border-amber-500/30 text-amber-800 dark:text-amber-200 hover:border-amber-500 text-xs font-bold transition-colors cursor-pointer"
+              >
+                Замітки
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {academicMode === 'vacation' && !showScheduleModule && (
+        <div className="rounded-3xl bg-gradient-to-r from-sky-500/15 via-cyan-500/10 to-emerald-500/10 dark:from-sky-950/60 dark:via-cyan-950/40 dark:to-slate-900 border border-sky-500/35 px-5 py-4 sm:px-6 sm:py-5 shadow-xs flex items-center gap-3.5">
+          <div className="w-11 h-11 rounded-2xl bg-sky-500 text-white flex items-center justify-center shadow-md shadow-sky-500/25 shrink-0">
+            <Sun className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-[11px] font-black uppercase tracking-wider text-sky-700 dark:text-sky-300">
+              Зараз канікули
+            </div>
+            <h3 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white mt-0.5">
+              Навчання на паузі — гарного відпочинку!
+            </h3>
+          </div>
+        </div>
+      )}
+
       {/* 2-Column Responsive Dashboard Layout */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         
@@ -218,6 +288,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               canEditSchedule={canEditSchedule}
               onOpenElectivesModal={onOpenElectivesModal}
               selectedElectiveName={selectedElectiveName}
+              academicMode={academicMode}
             />
 
             {/* 2. Today's Timeline with properly proportioned cards */}

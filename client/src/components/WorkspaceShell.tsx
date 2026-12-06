@@ -241,6 +241,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
 
   const selectedSubgroupId = group.selectedSubgroupId || undefined;
   const selectedSubgroupObj = group.settings.subgroups?.find((s) => s.id === selectedSubgroupId);
+  const academicMode = group.settings.academicMode || 'study';
 
   const activeClassInfo = useMemo(
     () =>
@@ -404,6 +405,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             timezone={timezone}
             onOpenTimezoneModal={() => setIsTimezoneOpen(true)}
             saturdayMappedDay={saturdayMappedDay}
+            academicMode={academicMode}
           />
 
           <main className="flex-1 py-4 sm:py-6 pb-24 md:pb-10">
@@ -441,6 +443,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                 onOpenElectivesModal={() => setActiveTab('profile')}
                 selectedElectiveName={selectedSubgroupObj?.name}
                 selectedElectiveId={selectedSubgroupId}
+                academicMode={academicMode}
               />
             </div>
 
