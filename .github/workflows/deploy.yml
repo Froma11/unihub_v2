@@ -1,12 +1,24 @@
-name: Deploy UniHub v2 to Contabo VPS
+name: Build & Deploy UniHub v2 (beta.nofuture.me)
 
 on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-beta-nofuture
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  ci:
+    name: Build & Test
     runs-on: ubuntu-latest
 
     steps:
@@ -17,6 +29,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
 
       - name: Install, build, and test server
         working-directory: server
@@ -25,44 +41,134 @@ jobs:
           npm run build
           npm test
 
-      - name: Install and build client
+      - name: Install, type-check, and build client
         working-directory: client
         run: |
           npm ci
+          npx tsc --noEmit
           npm run build
 
-      - name: Package release artifacts
+      - name: Package release bundles
         run: |
-          tar -czf /tmp/client-dist.tar.gz -C client dist
-          tar -czf /tmp/server-release.tar.gz -C server package.json package-lock.json dist migrations
+          mkdir -p /tmp/release-bundles
+          tar -czf /tmp/release-bundles/client-dist.tar.gz -C client dist
+          tar -czf /tmp/release-bundles/server-release.tar.gz -C server package.json package-lock.json dist migrations
 
-      - name: Upload and restart on VPS
-        uses: appleboy/scp-action@v0.1.7
+      - name: Upload release bundles
+        uses: actions/upload-artifact@v4
         with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          source: "/tmp/client-dist.tar.gz,/tmp/server-release.tar.gz"
-          target: "/tmp"
-          strip_components: 1
+          name: release-bundles
+          path: /tmp/release-bundles/
+          retention-days: 3
 
-      - name: Extract, migrate PostgreSQL, and restart API service
-        uses: appleboy/ssh-action@v1.0.3
+  deploy:
+    name: Deploy to beta.nofuture.me
+    needs: ci
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download release bundles
+        uses: actions/download-artifact@v4
         with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          script: |
-            set -euo pipefail
-            rm -rf /var/www/unihub-v2/client/dist
-            tar -xzf /tmp/client-dist.tar.gz -C /var/www/unihub-v2/client
-            rm -rf /var/www/unihub-v2/server/dist /var/www/unihub-v2/server/migrations
-            tar -xzf /tmp/server-release.tar.gz -C /var/www/unihub-v2/server
-            rm -f /tmp/client-dist.tar.gz /tmp/server-release.tar.gz
-            chmod 755 /var/www/unihub-v2 /var/www/unihub-v2/client /var/www/unihub-v2/client/dist
-            cd /var/www/unihub-v2/server
-            npm ci --omit=dev
-            node dist/migrate.js
-            sudo systemctl restart unihub-v2-api
-            sleep 2
-            curl -sf http://127.0.0.1:5050/api/health
+          name: release-bundles
+          path: /tmp/release-bundles
+
+      - name: Setup SSH agent
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_KEY }}
+
+      - name: Configure pinned known_hosts
+        env:
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Upload release bundles via SCP
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          scp -o BatchMode=yes -o ConnectTimeout=15 \
+            /tmp/release-bundles/client-dist.tar.gz \
+            /tmp/release-bundles/server-release.tar.gz \
+            "$VPS_USER@$VPS_HOST:/tmp/"
+
+      - name: Atomic deploy, migrate PostgreSQL, restart & verify
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS_USER@$VPS_HOST" 'bash -s' <<'EOF'
+          set -euo pipefail
+
+          # 1. Atomic swap of client static build
+          rm -rf /var/www/unihub-v2/client/dist.new
+          mkdir -p /var/www/unihub-v2/client/dist.new
+          tar -xzf /tmp/client-dist.tar.gz -C /var/www/unihub-v2/client/dist.new --strip-components=1
+          rm -rf /var/www/unihub-v2/client/dist
+          mv /var/www/unihub-v2/client/dist.new /var/www/unihub-v2/client/dist
+          chmod -R a+rX /var/www/unihub-v2/client/dist
+          chmod 755 /var/www/unihub-v2 /var/www/unihub-v2/client /var/www/unihub-v2/client/dist
+
+          # 2. Update server build & migrations
+          rm -rf /var/www/unihub-v2/server/dist /var/www/unihub-v2/server/migrations
+          tar -xzf /tmp/server-release.tar.gz -C /var/www/unihub-v2/server
+          rm -f /tmp/client-dist.tar.gz /tmp/server-release.tar.gz
+
+          # 3. Install production dependencies only if package-lock.json changed
+          cd /var/www/unihub-v2/server
+          LOCK_SHA=$(sha256sum package-lock.json | awk '{print $1}')
+          OLD_SHA=$(cat .installed-lock.sha256 2>/dev/null || true)
+          if [ "$LOCK_SHA" != "$OLD_SHA" ] || [ ! -d node_modules ]; then
+            npm ci --omit=dev --no-audit --no-fund
+            echo "$LOCK_SHA" > .installed-lock.sha256
+          fi
+
+          # 4. Run unapplied SQL migrations idempotently as postgres superuser
+          sudo -u postgres psql -d unihub_v2 -v ON_ERROR_STOP=1 -c "
+            CREATE TABLE IF NOT EXISTS schema_migrations (
+              filename TEXT PRIMARY KEY,
+              applied_at TIMESTAMPTZ NOT NULL DEFAULT now()
+            );
+          " >/dev/null
+
+          for sql_file in $(ls -1 /var/www/unihub-v2/server/migrations/*.sql | sort); do
+            fname=$(basename "$sql_file")
+            applied=$(sudo -u postgres psql -d unihub_v2 -tAc "SELECT 1 FROM schema_migrations WHERE filename = '$fname' LIMIT 1;")
+            if [ "$applied" = "1" ]; then
+              echo "[migrate] Skipping already applied: $fname"
+            else
+              echo "[migrate] Applying: $fname"
+              sudo -u postgres psql -d unihub_v2 -v ON_ERROR_STOP=1 --single-transaction -f "$sql_file"
+              sudo -u postgres psql -d unihub_v2 -v ON_ERROR_STOP=1 -c "INSERT INTO schema_migrations (filename) VALUES ('$fname');"
+            fi
+          done
+
+          # 5. Restart v2 API service and verify health (leaving prod unihub-api untouched)
+          sudo systemctl restart unihub-v2-api
+
+          ok=0
+          for i in $(seq 1 15); do
+            if curl -fsS http://127.0.0.1:5050/api/health >/dev/null; then
+              ok=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$ok" != "1" ]; then
+            echo "Health check failed for unihub-v2-api"
+            journalctl -u unihub-v2-api -n 30 --no-pager || true
+            exit 1
+          fi
+
+          echo "unihub-v2-api: $(systemctl is-active unihub-v2-api)"
+          echo "unihub-api (prod): $(systemctl is-active unihub-api)"
+          curl -fsS http://127.0.0.1:5050/api/health
+          echo ""
+          EOF
