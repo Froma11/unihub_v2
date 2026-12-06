@@ -9,6 +9,7 @@ import { hashPassword, verifyPassword, generateInviteCode, slugifyGroupName } fr
 import { hasMinRole } from '../src/auth/rbac.js';
 import { evaluateCachedRegionStatus, parseUbillingAlertsPayload } from '../src/alerts.js';
 import { buildDefaultGroupSettings } from '../src/defaults.js';
+import { resolveInlineMimeType } from '../src/uploads.js';
 
 describe('crypto helpers', () => {
   it('hashes and verifies password with scrypt', async () => {
@@ -86,5 +87,18 @@ describe('default group features', () => {
       notes: true,
       airAlerts: true,
     });
+  });
+});
+
+describe('inline upload MIME resolution', () => {
+  it('allows safe document and media MIME types while blocking active HTML/SVG', () => {
+    expect(resolveInlineMimeType('referat.pdf')).toBe('application/pdf');
+    expect(resolveInlineMimeType('lab.docx')).toBe(
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    );
+    expect(resolveInlineMimeType('notes.txt')).toBe('text/plain; charset=utf-8');
+    expect(resolveInlineMimeType('xss.html')).toBeNull();
+    expect(resolveInlineMimeType('vector.svg')).toBeNull();
+    expect(resolveInlineMimeType('installer.exe')).toBeNull();
   });
 });

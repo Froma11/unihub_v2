@@ -7,9 +7,62 @@ const SCOPE_REGEX = /^(avatars|[0-9a-f-]{36})$/i;
 const FILENAME_REGEX = /^[a-z0-9_-]+(?:\.[a-z0-9]{1,12})?$/i;
 const INLINE_IMAGE_EXTS = new Set(['jpg', 'jpeg', 'png', 'webp', 'gif']);
 
+const INLINE_MIME_TYPES: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  pdf: 'application/pdf',
+  txt: 'text/plain; charset=utf-8',
+  md: 'text/plain; charset=utf-8',
+  csv: 'text/plain; charset=utf-8',
+  json: 'text/plain; charset=utf-8',
+  log: 'text/plain; charset=utf-8',
+  xml: 'text/plain; charset=utf-8',
+  yaml: 'text/plain; charset=utf-8',
+  yml: 'text/plain; charset=utf-8',
+  ini: 'text/plain; charset=utf-8',
+  sql: 'text/plain; charset=utf-8',
+  py: 'text/plain; charset=utf-8',
+  js: 'text/plain; charset=utf-8',
+  ts: 'text/plain; charset=utf-8',
+  tsx: 'text/plain; charset=utf-8',
+  jsx: 'text/plain; charset=utf-8',
+  css: 'text/plain; charset=utf-8',
+  java: 'text/plain; charset=utf-8',
+  cpp: 'text/plain; charset=utf-8',
+  c: 'text/plain; charset=utf-8',
+  h: 'text/plain; charset=utf-8',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  doc: 'application/msword',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  ppt: 'application/ms-powerpoint',
+  odt: 'application/vnd.oasis.opendocument.text',
+  ods: 'application/vnd.oasis.opendocument.spreadsheet',
+  odp: 'application/vnd.oasis.opendocument.presentation',
+  rtf: 'application/rtf',
+  mp4: 'video/mp4',
+  webm: 'video/webm',
+  mp3: 'audio/mpeg',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+};
+
 export function isInlineImageExtension(filename: string): boolean {
   const ext = filename.split('.').pop()?.toLowerCase() || '';
   return INLINE_IMAGE_EXTS.has(ext);
+}
+
+/**
+ * Returns a safe Content-Type for inline preview or null for types that must force attachment download
+ * (e.g. HTML/SVG/unknown executables).
+ */
+export function resolveInlineMimeType(filename: string): string | null {
+  const ext = filename.split('.').pop()?.toLowerCase() || '';
+  return INLINE_MIME_TYPES[ext] || null;
 }
 
 export function extractSafeFileExtension(originalName: string): string {

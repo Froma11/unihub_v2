@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
 import { 
   Phone, 
   StickyNote, 
@@ -24,12 +24,17 @@ import {
   ChevronLeft,
   ChevronRight,
   Paperclip,
-  FileText
+  FileText,
+  Eye
 } from 'lucide-react';
-import { ImportantContact, ImportantNote, ContactCategory, NoteTag } from '../types';
+import { ImportantContact, ImportantNote, ContactCategory, NoteTag, NoteAttachment } from '../types';
 import { AddEditContactModal } from './AddEditContactModal';
 import { AddEditNoteModal } from './AddEditNoteModal';
 import { openTelegramChat } from '../utils/telegram';
+
+const DocumentPreviewModal = lazy(() =>
+  import('./DocumentPreviewModal').then((m) => ({ default: m.DocumentPreviewModal }))
+);
 
 interface NotesViewProps {
   contacts: ImportantContact[];
@@ -110,6 +115,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
   const [isNoteModalOpen, setIsNoteModalOpen] = useState(false);
   const [noteToEdit, setNoteToEdit] = useState<ImportantNote | null>(null);
+  const [previewAttachment, setPreviewAttachment] = useState<NoteAttachment | null>(null);
 
   // Fullscreen Lightbox for photos
   const [lightboxData, setLightboxData] = useState<{
@@ -873,11 +879,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           const downloadHref = `${att.url}?download=1&name=${encodeURIComponent(att.name)}`;
 
                           return (
-                            <a
+                            <div
                               key={`${att.url}-${idx}`}
-                              href={downloadHref}
-                              download={att.name}
-                              className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 hover:border-brand-green/60 hover:bg-emerald-50/30 dark:hover:bg-slate-800 transition-all min-w-0 group"
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => setPreviewAttachment(att)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setPreviewAttachment(att);
+                                }
+                              }}
+                              className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 hover:border-brand-green/60 hover:bg-emerald-50/30 dark:hover:bg-slate-800 transition-all min-w-0 group cursor-pointer"
+                              title="Натисніть, щоб переглянути документ"
                             >
                               <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                 <div className="w-8 h-8 rounded-lg bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
@@ -890,13 +904,29 @@ export const NotesView: React.FC<NotesViewProps> = ({
                                   >
                                     {att.name}
                                   </div>
-                                  <div className="text-[10px] text-slate-400">{sizeLabel}</div>
+                                  <div className="text-[10px] text-slate-400">
+                                    {sizeLabel} • Натисніть для перегляду
+                                  </div>
                                 </div>
                               </div>
-                              <span className="p-1.5 rounded-lg text-slate-400 group-hover:text-brand-green shrink-0">
-                                <Download className="w-4 h-4" />
-                              </span>
-                            </a>
+                              <div className="flex items-center gap-1 shrink-0">
+                                <span
+                                  className="p-1.5 rounded-lg text-slate-400 group-hover:text-brand-green transition-colors"
+                                  title="Переглянути"
+                                >
+                                  <Eye className="w-4 h-4" />
+                                </span>
+                                <a
+                                  href={downloadHref}
+                                  download={att.name}
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-brand-green hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors"
+                                  title="Завантажити"
+                                >
+                                  <Download className="w-4 h-4" />
+                                </a>
+                              </div>
+                            </div>
                           );
                         })}
                       </div>
@@ -985,6 +1015,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
           return onAddNote(n);
         }}
       />
+
+      <Suspense fallback={null}>
+        <DocumentPreviewModal
+          attachment={previewAttachment}
+          onClose={() => setPreviewAttachment(null)}
+        />
+      </Suspense>
 
       {/* Fullscreen Lightbox Modal */}
       {lightboxData && (

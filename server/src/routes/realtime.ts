@@ -3,7 +3,7 @@ import { FastifyInstance } from 'fastify';
 import { requireGroupRole } from '../auth/rbac.js';
 import { getAvailableRegions, getDistrictsByRegion, getRegionAlertStatus } from '../alerts.js';
 import { realtimeHub } from '../sse.js';
-import { isInlineImageExtension, resolveSafeUploadPath } from '../uploads.js';
+import { resolveInlineMimeType, resolveSafeUploadPath } from '../uploads.js';
 
 export async function realtimeRoutes(app: FastifyInstance) {
   // Public air alert regions & status
@@ -31,27 +31,24 @@ export async function realtimeRoutes(app: FastifyInstance) {
     try {
       const buf = await fs.readFile(fullPath);
       const ext = filename.split('.').pop()?.toLowerCase() || '';
-      const forceDownload = download === '1' || !isInlineImageExtension(filename);
+      const inlineMime = resolveInlineMimeType(filename);
+      const forceDownload = download === '1' || !inlineMime;
+      const cleanName = (name || filename).replace(/[\r\n"/\\<>]/g, '_').slice(0, 180) || filename;
 
       reply.header('X-Content-Type-Options', 'nosniff');
       reply.header('Cache-Control', 'public, max-age=31536000, immutable');
 
-      if (!forceDownload) {
-        const ct =
-          ext === 'png'
-            ? 'image/png'
-            : ext === 'webp'
-              ? 'image/webp'
-              : ext === 'gif'
-                ? 'image/gif'
-                : 'image/jpeg';
-        reply.header('Content-Type', ct);
+      if (!forceDownload && inlineMime) {
+        reply.header('Content-Type', inlineMime);
+        reply.header(
+          'Content-Disposition',
+          `inline; filename="file.${ext || 'bin'}"; filename*=UTF-8''${encodeURIComponent(cleanName)}`
+        );
       } else {
-        const cleanDownloadName = (name || filename).replace(/[\r\n"/\\<>]/g, '_').slice(0, 180) || filename;
         reply.header('Content-Type', 'application/octet-stream');
         reply.header(
           'Content-Disposition',
-          `attachment; filename="file.${ext || 'bin'}"; filename*=UTF-8''${encodeURIComponent(cleanDownloadName)}`
+          `attachment; filename="file.${ext || 'bin'}"; filename*=UTF-8''${encodeURIComponent(cleanName)}`
         );
       }
       return reply.send(buf);
