@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   GraduationCap,
   CalendarDays,
@@ -32,6 +32,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../hooks/useTheme';
 import { InteractiveBackgroundGrid } from '../components/InteractiveBackgroundGrid';
+import { isTelegramMiniApp } from '../utils/telegram';
 
 type PreviewTab = 'dashboard' | 'schedule' | 'notes' | 'settings';
 
@@ -82,11 +83,18 @@ const RevealBlock: React.FC<{ children: React.ReactNode; className?: string; del
 };
 
 export const LandingPage: React.FC = () => {
-  const { user, groups } = useAuth();
+  const navigate = useNavigate();
+  const { user, groups, isLoading } = useAuth();
   const { darkMode, toggleDarkMode } = useTheme();
   const [previewTab, setPreviewTab] = useState<PreviewTab>('dashboard');
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [previewParity, setPreviewParity] = useState<'num' | 'denom'>('num');
+
+  useEffect(() => {
+    if (!isLoading && user && isTelegramMiniApp()) {
+      navigate(groups[0] ? `/g/${groups[0].slug}` : '/workspaces', { replace: true });
+    }
+  }, [isLoading, user, groups, navigate]);
 
   const handleDemoInviteCopy = () => {
     setCopiedInvite(true);

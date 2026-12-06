@@ -113,6 +113,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     providers,
     updateProfile,
     linkTelegramWidget,
+    openTelegramMiniAppLink,
     sendTestTelegramNotification,
   } = useAuth();
 
@@ -242,6 +243,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       });
     } finally {
       setTgTesting(false);
+    }
+  };
+
+  const handleOpenMiniAppLink = async () => {
+    if (isDemo || tgSaving) return;
+    setTgFeedback(null);
+    setTgSaving(true);
+    try {
+      const botUrl = await openTelegramMiniAppLink();
+      window.open(botUrl, '_blank', 'noopener,noreferrer');
+      setTgFeedback({
+        type: 'ok',
+        text: 'Відкрийте бота, натисніть Start та відкрийте Mini App — Telegram привʼяжеться автоматично.',
+      });
+    } catch (err) {
+      setTgFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Не вдалося створити посилання для Mini App',
+      });
+    } finally {
+      setTgSaving(false);
     }
   };
 
@@ -805,15 +827,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    disabled={tgSaving}
-                    onClick={() => void handleLinkTelegram()}
-                    className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-60"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Підключити</span>
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={tgSaving}
+                      onClick={() => void handleLinkTelegram()}
+                      className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Підключити</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={tgSaving}
+                      onClick={() => void handleOpenMiniAppLink()}
+                      className="px-2.5 py-1.5 rounded-xl border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-xs font-bold transition-colors disabled:opacity-60"
+                    >
+                      Mini App
+                    </button>
+                  </div>
                 )}
               </div>
 

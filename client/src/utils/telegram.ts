@@ -103,9 +103,47 @@ export function initTelegramMiniApp() {
 
 export function getTelegramInitData(): string {
   try {
-    return (typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : '') || '';
+    const direct = (typeof window !== 'undefined' ? window.Telegram?.WebApp?.initData : '') || '';
+    if (direct) return direct;
+    if (typeof window !== 'undefined' && window.location.hash) {
+      const match = window.location.hash.match(/[#?&]tgWebAppData=([^&]+)/);
+      if (match?.[1]) {
+        return decodeURIComponent(match[1]);
+      }
+    }
+    return '';
   } catch {
     return '';
+  }
+}
+
+export function isTelegramMiniApp(): boolean {
+  try {
+    if (getTelegramInitData()) return true;
+    const platform = typeof window !== 'undefined' ? (window.Telegram?.WebApp as { platform?: string } | undefined)?.platform : '';
+    return Boolean(platform && platform !== 'unknown');
+  } catch {
+    return false;
+  }
+}
+
+export function extractTelegramLinkToken(): string | null {
+  try {
+    if (typeof window === 'undefined') return null;
+    const url = new URL(window.location.href);
+    const paramToken = url.searchParams.get('tgLink');
+    if (paramToken) {
+      url.searchParams.delete('tgLink');
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+      return paramToken.trim() || null;
+    }
+    const startParam = String(window.Telegram?.WebApp?.initDataUnsafe?.start_param || '').trim();
+    if (startParam.startsWith('link_')) {
+      return startParam.slice('link_'.length).trim() || null;
+    }
+    return null;
+  } catch {
+    return null;
   }
 }
 

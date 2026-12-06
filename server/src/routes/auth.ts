@@ -53,7 +53,44 @@ const TelegramWidgetSchema = z.object({
 const TelegramWebAppSchema = z.object({
   initData: z.string().min(10),
   inviteCode: z.string().trim().max(32).optional(),
+  linkToken: z.string().trim().max(128).optional(),
 });
+
+async function linkTelegramIdentityToUser(
+  userId: string,
+  tgId: string,
+  username?: string | null,
+  photoUrl?: string | null,
+  hasAvatarAlready = false
+): Promise<{ ok: true; telegramUsername: string | null } | { ok: false; status: number; error: string }> {
+  const existingOwner = await query<{ id: string }>('SELECT id FROM users WHERE telegram_id = $1', [tgId]);
+  if (existingOwner.rows[0] && existingOwner.rows[0].id !== userId) {
+    return { ok: false, status: 409, error: 'Цей Telegram-акаунт вже привʼязаний до іншого профілю' };
+  }
+
+  let nextAvatarUrl: string | null = null;
+  if (!hasAvatarAlready) {
+    nextAvatarUrl =
+      (await saveRemoteAvatar(photoUrl)) ||
+      (await saveTelegramBotProfileAvatar(tgId, config.telegramBotToken));
+  }
+
+  const updated = await query<{ telegram_username: string | null }>(
+    `UPDATE users
+     SET telegram_id = $1,
+         telegram_username = COALESCE($2, telegram_username),
+         avatar_url = COALESCE(avatar_url, $3),
+         updated_at = now()
+     WHERE id = $4
+     RETURNING telegram_username`,
+    [tgId, username || null, nextAvatarUrl, userId]
+  );
+
+  return {
+    ok: true,
+    telegramUsername: updated.rows[0]?.telegram_username || username || null,
+  };
+}
 
 async function joinGroupByInviteIfValid(userId: string, inviteCode?: string | null): Promise<string | null> {
   const cleanCode = (inviteCode || '').trim().toLowerCase();
@@ -654,6 +691,39 @@ export async function authRoutes(app: FastifyInstance) {
 
     const tgUser = verified.user;
     const tgId = String(tgUser.id);
+
+    // If a linkToken was supplied (user opened Mini App from their Email/Google profile), link & log into that profile
+    if (parsed.data.linkToken) {
+      const tokenRes = await query<{ redirect_to: string | null }>(
+        `DELETE FROM oauth_states WHERE state = $1 AND provider = 'tg_link' AND expires_at > now()
+         RETURNING redirect_to`,
+        [`tglink:${parsed.data.linkToken}`]
+      );
+      const targetUserId = tokenRes.rows[0]?.redirect_to;
+      if (targetUserId) {
+        const userCheck = await query<{ id: string; avatar_url: string | null }>(
+          'SELECT id, avatar_url FROM users WHERE id = $1',
+          [targetUserId]
+        );
+        if (userCheck.rows[0]) {
+          const linkRes = await linkTelegramIdentityToUser(
+            targetUserId,
+            tgId,
+            tgUser.username,
+            tgUser.photo_url,
+            Boolean(userCheck.rows[0].avatar_url)
+          );
+          if (!linkRes.ok) {
+            return reply.code(linkRes.status).send({ error: linkRes.error });
+          }
+          const joinedSlug = await joinGroupByInviteIfValid(targetUserId, parsed.data.inviteCode);
+          await createUserSession(targetUserId, reply);
+          const groups = await listUserGroups(targetUserId);
+          return { success: true, linked: true, joinedGroupSlug: joinedSlug, groups };
+        }
+      }
+    }
+
     const fullName = [tgUser.first_name, tgUser.last_name].filter(Boolean).join(' ').trim();
     const nickname = (fullName || tgUser.username || `tg_${tgId}`).slice(0, 40);
     let savedAvatar = await saveRemoteAvatar(tgUser.photo_url);
@@ -701,6 +771,64 @@ export async function authRoutes(app: FastifyInstance) {
     return { success: true, joinedGroupSlug: joinedSlug, groups };
   });
 
+  // Auto-link Telegram inside Mini App for an already-authenticated session
+  app.post('/api/auth/telegram/webapp/link', async (req, reply) => {
+    const user = await requireAuth(req, reply);
+    if (!user) return;
+    if (!hasTelegramAuth) {
+      return reply.code(501).send({ error: 'Telegram авторизація не налаштована на сервері' });
+    }
+    const parsed = TelegramWebAppSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Невірні дані Telegram WebApp' });
+    }
+    const verified = verifyTelegramWebAppInitData(parsed.data.initData, config.telegramBotToken);
+    if (!verified.valid || !verified.user) {
+      return reply.code(401).send({ error: 'Недійсні дані Telegram WebApp' });
+    }
+
+    const linkRes = await linkTelegramIdentityToUser(
+      user.id,
+      String(verified.user.id),
+      verified.user.username,
+      verified.user.photo_url,
+      Boolean(user.avatarUrl)
+    );
+    if (!linkRes.ok) {
+      return reply.code(linkRes.status).send({ error: linkRes.error });
+    }
+
+    return {
+      success: true,
+      telegramLinked: true,
+      telegramUsername: linkRes.telegramUsername || user.telegramUsername,
+    };
+  });
+
+  // Generate one-time link token to open Telegram bot Mini App and bind Telegram to current profile
+  app.post(
+    '/api/auth/telegram/link-token',
+    { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = await requireAuth(req, reply);
+      if (!user) return;
+      if (!hasTelegramAuth) {
+        return reply.code(501).send({ error: 'Telegram авторизація не налаштована на сервері' });
+      }
+
+      const token = generateToken(20);
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+      await query(
+        `INSERT INTO oauth_states (state, provider, redirect_to, expires_at)
+         VALUES ($1, 'tg_link', $2, $3)`,
+        [`tglink:${token}`, user.id, expiresAt.toISOString()]
+      );
+
+      const botUrl = `https://t.me/${config.telegramBotUsername}?start=link_${encodeURIComponent(token)}`;
+      return { token, botUrl };
+    }
+  );
+
   // Link Telegram account to currently authenticated user (for Email/Google users)
   app.post('/api/auth/telegram/link', async (req, reply) => {
     const user = await requireAuth(req, reply);
@@ -716,33 +844,21 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.code(401).send({ error: 'Недійсний підпис Telegram' });
     }
 
-    const tgId = String(parsed.data.id);
-    const existingOwner = await query<{ id: string }>('SELECT id FROM users WHERE telegram_id = $1', [tgId]);
-    if (existingOwner.rows[0] && existingOwner.rows[0].id !== user.id) {
-      return reply.code(409).send({ error: 'Цей Telegram-акаунт вже привʼязаний до іншого профілю' });
-    }
-
-    let nextAvatarUrl = user.avatarUrl;
-    if (!nextAvatarUrl) {
-      nextAvatarUrl =
-        (await saveRemoteAvatar(parsed.data.photo_url)) ||
-        (await saveTelegramBotProfileAvatar(tgId, config.telegramBotToken));
-    }
-
-    await query(
-      `UPDATE users
-       SET telegram_id = $1,
-           telegram_username = COALESCE($2, telegram_username),
-           avatar_url = COALESCE(avatar_url, $3),
-           updated_at = now()
-       WHERE id = $4`,
-      [tgId, parsed.data.username || null, nextAvatarUrl, user.id]
+    const linkRes = await linkTelegramIdentityToUser(
+      user.id,
+      String(parsed.data.id),
+      parsed.data.username,
+      parsed.data.photo_url,
+      Boolean(user.avatarUrl)
     );
+    if (!linkRes.ok) {
+      return reply.code(linkRes.status).send({ error: linkRes.error });
+    }
 
     return {
       success: true,
       telegramLinked: true,
-      telegramUsername: parsed.data.username || user.telegramUsername,
+      telegramUsername: linkRes.telegramUsername || user.telegramUsername,
     };
   });
 

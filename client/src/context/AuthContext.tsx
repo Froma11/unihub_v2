@@ -1,7 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { AuthProviders, AuthUser, GroupSummary, TelegramNotificationPrefs } from '../types';
 import { apiRequest } from '../api/client';
-import { extractTelegramHashResult, getTelegramInitData } from '../utils/telegram';
+import {
+  extractTelegramHashResult,
+  extractTelegramLinkToken,
+  getTelegramInitData,
+} from '../utils/telegram';
 
 interface AuthContextValue {
   user: AuthUser | null;
@@ -14,6 +18,7 @@ interface AuthContextValue {
   registerEmail: (email: string, password: string, nickname: string, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
   loginTelegramWidget: (payload: Record<string, unknown>, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
   linkTelegramWidget: (payload: Record<string, unknown>) => Promise<void>;
+  openTelegramMiniAppLink: () => Promise<string>;
   unlinkTelegram: () => Promise<void>;
   sendTestTelegramNotification: () => Promise<void>;
   logout: () => Promise<void>;
@@ -77,7 +82,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!mounted) return;
         setProviders(prov);
 
+        const initData = getTelegramInitData();
+        const linkToken = extractTelegramLinkToken();
+
         if (me.user) {
+          // 1. Inside Telegram Mini App: auto-link Telegram to current session (or apply explicit linkToken)
+          if (initData && prov.telegram && (linkToken || !me.user.telegramLinked)) {
+            try {
+              if (linkToken) {
+                await apiRequest('/api/auth/telegram/webapp', {
+                  method: 'POST',
+                  body: JSON.stringify({ initData, linkToken }),
+                });
+              } else {
+                await apiRequest('/api/auth/telegram/webapp/link', {
+                  method: 'POST',
+                  body: JSON.stringify({ initData }),
+                });
+              }
+              const refreshed = await apiRequest<{ user: AuthUser | null; groups: GroupSummary[] }>('/api/auth/me');
+              if (mounted) {
+                setUser(refreshed.user);
+                setGroups(refreshed.groups || []);
+              }
+              return;
+            } catch {}
+          }
+
+          // 2. Returning via Telegram Login Widget redirect fallback (#tgAuthResult=...)
           const hashTgUser = extractTelegramHashResult();
           if (hashTgUser && !me.user.telegramLinked) {
             try {
@@ -96,13 +128,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           setUser(me.user);
           setGroups(me.groups || []);
         } else {
-          // Seamless Telegram Mini App auto-login if initData is available and Telegram auth is enabled
-          const initData = getTelegramInitData();
+          // Seamless Telegram Mini App auto-login / auto-link if initData is available
           if (initData && prov.telegram) {
             try {
               await apiRequest('/api/auth/telegram/webapp', {
                 method: 'POST',
-                body: JSON.stringify({ initData }),
+                body: JSON.stringify({ initData, ...(linkToken ? { linkToken } : {}) }),
               });
               const refreshed = await apiRequest<{ user: AuthUser | null; groups: GroupSummary[] }>('/api/auth/me');
               if (mounted) {
@@ -160,6 +191,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     await refreshMe();
   }, [refreshMe]);
+
+  const openTelegramMiniAppLink = useCallback(async () => {
+    const res = await apiRequest<{ token: string; botUrl: string }>('/api/auth/telegram/link-token', {
+      method: 'POST',
+    });
+    return res.botUrl;
+  }, []);
 
   const unlinkTelegram = useCallback(async () => {
     await apiRequest('/api/auth/telegram/unlink', {
@@ -300,6 +338,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         registerEmail,
         loginTelegramWidget,
         linkTelegramWidget,
+        openTelegramMiniAppLink,
         unlinkTelegram,
         sendTestTelegramNotification,
         logout,

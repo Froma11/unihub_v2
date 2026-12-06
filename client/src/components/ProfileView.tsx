@@ -51,7 +51,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onLogout,
   onGoAuth,
 }) => {
-  const { providers, linkTelegramWidget, unlinkTelegram } = useAuth();
+  const { providers, linkTelegramWidget, openTelegramMiniAppLink, unlinkTelegram } = useAuth();
   const [nickname, setNickname] = useState(user?.nickname || '');
   const [groupTitle, setGroupTitle] = useState(group.groupTitle || '');
   const [selectedSubgroupId, setSelectedSubgroupId] = useState<string>(group.selectedSubgroupId || '');
@@ -161,6 +161,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       },
       () => setTgLinking(false)
     );
+  };
+
+  const handleOpenMiniAppLink = async () => {
+    if (tgLinking) return;
+    setTgFeedback(null);
+    setTgLinking(true);
+    try {
+      const botUrl = await openTelegramMiniAppLink();
+      window.open(botUrl, '_blank', 'noopener,noreferrer');
+      setTgFeedback({
+        type: 'ok',
+        text: 'Відкрийте бота у Telegram, натисніть Start і запустіть Mini App — привʼязка відбудеться автоматично.',
+      });
+    } catch (err) {
+      setTgFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Не вдалося згенерувати посилання для Mini App',
+      });
+    } finally {
+      setTgLinking(false);
+    }
   };
 
   const handleUnlinkTelegram = async () => {
@@ -281,16 +302,27 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   )}
                 </div>
               ) : providers.telegram ? (
-                <button
-                  type="button"
-                  disabled={tgLinking}
-                  onClick={() => void handleLinkTelegram()}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-sky-500 hover:bg-sky-600 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60"
-                >
-                  <Send className="w-3 h-3" />
-                  <Link2 className="w-3 h-3" />
-                  <span>{tgLinking ? 'Підключення...' : 'Привʼязати Telegram'}</span>
-                </button>
+                <div className="inline-flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={tgLinking}
+                    onClick={() => void handleLinkTelegram()}
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-sky-500 hover:bg-sky-600 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                  >
+                    <Send className="w-3 h-3" />
+                    <Link2 className="w-3 h-3" />
+                    <span>{tgLinking ? 'Підключення...' : 'Привʼязати Telegram'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={tgLinking}
+                    onClick={() => void handleOpenMiniAppLink()}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold border border-sky-300 dark:border-sky-800 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 transition-colors cursor-pointer disabled:opacity-60"
+                    title="Відкрити Mini App у Telegram-боті для автоматичної привʼязки"
+                  >
+                    <span>Через Mini App бота</span>
+                  </button>
+                </div>
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-400">
                   <Send className="w-3 h-3" />
