@@ -319,49 +319,51 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-            <Clock className="w-4 h-4 text-brand-green" />
-            <span>Живий час</span>
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
+            <Clock className="w-4 h-4 text-brand-green shrink-0" />
+            <span className="truncate">Живий час</span>
           </div>
-          <div className="text-xl font-black text-slate-900 dark:text-white mt-1.5">
+          <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-none tabular-nums truncate">
             {formatTimeSpentUk(liveTimeSpentSeconds ?? user.stats?.timeSpentSeconds)}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-            <StickyNote className="w-4 h-4 text-amber-500" />
-            <span>Створено заміток</span>
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
+            <StickyNote className="w-4 h-4 text-amber-500 shrink-0" />
+            <span className="truncate">Заміток</span>
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+          <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-none tabular-nums truncate">
             {user.stats?.notesCreatedCount || 0}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-            <MousePointerClick className="w-4 h-4 text-emerald-500" />
-            <span>Переходів на пари</span>
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
+            <MousePointerClick className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span className="truncate">На пари</span>
           </div>
-          <div className="text-2xl font-black text-slate-900 dark:text-white mt-1">
+          <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-none tabular-nums truncate">
             {user.stats?.pairClicksCount || 0}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-            <Award className="w-4 h-4 text-indigo-500" />
-            <span>Роль у групі</span>
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
+            <Award className="w-4 h-4 text-indigo-500 shrink-0" />
+            <span className="truncate">Роль у групі</span>
           </div>
-          <div className="text-sm font-black text-slate-900 dark:text-white mt-2 flex items-center gap-1">
-            <Shield className="w-4 h-4 text-brand-green" />
-            {group.myRole === 'owner' ? 'Власник' : group.myRole === 'moderator' ? 'Модератор' : 'Учасник'}
+          <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-none flex items-center gap-1.5 min-w-0">
+            <Shield className="w-4 h-4 text-brand-green shrink-0" />
+            <span className="truncate">
+              {group.myRole === 'owner' ? 'Власник' : group.myRole === 'moderator' ? 'Модератор' : 'Учасник'}
+            </span>
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-            <Calendar className="w-4 h-4 text-sky-500" />
-            <span>З нами з</span>
+        <div className="col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
+            <Calendar className="w-4 h-4 text-sky-500 shrink-0" />
+            <span className="truncate">З нами з</span>
           </div>
-          <div className="text-xs font-bold text-slate-900 dark:text-white mt-2">
+          <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-none tabular-nums truncate">
             {new Date(user.createdAt).toLocaleDateString('uk-UA')}
           </div>
         </div>

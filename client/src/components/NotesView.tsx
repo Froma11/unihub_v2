@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { 
   Phone, 
   StickyNote, 
@@ -31,6 +31,7 @@ import { ImportantContact, ImportantNote, ContactCategory, NoteTag, NoteAttachme
 import { AddEditContactModal } from './AddEditContactModal';
 import { AddEditNoteModal } from './AddEditNoteModal';
 import { openTelegramChat } from '../utils/telegram';
+import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 
 const DocumentPreviewModal = lazy(() =>
   import('./DocumentPreviewModal').then((m) => ({ default: m.DocumentPreviewModal }))
@@ -123,6 +124,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
     currentIndex: number;
     title: string;
   } | null>(null);
+  const lightboxBackdropRef = useRef<HTMLDivElement | null>(null);
+  const lightboxPanelRef = useRef<HTMLDivElement | null>(null);
+
+  useSwipeToDismiss({
+    isOpen: Boolean(lightboxData),
+    onClose: () => setLightboxData(null),
+    panelRef: lightboxPanelRef,
+    backdropRef: lightboxBackdropRef,
+  });
 
   // Keyboard navigation for Lightbox
   useEffect(() => {
@@ -1025,15 +1035,30 @@ export const NotesView: React.FC<NotesViewProps> = ({
 
       {/* Fullscreen Lightbox Modal */}
       {lightboxData && (
-        <div 
-          className="fixed inset-0 z-[100] bg-black/90 backdrop-blur-md flex flex-col items-center justify-between p-3 sm:p-6 animate-fade-in select-none"
+        <div
+          ref={lightboxBackdropRef}
+          className="fixed inset-0 z-[100] bg-black/90 sm:backdrop-blur-md flex flex-col items-center justify-between p-3 sm:p-6 animate-fade-in select-none"
           onClick={() => setLightboxData(null)}
         >
-          {/* Lightbox Top Header */}
-          <div 
-            className="w-full max-w-5xl flex items-center justify-between text-white/90 py-2 px-1 shrink-0"
-            onClick={(e) => e.stopPropagation()}
+          <div
+            ref={lightboxPanelRef}
+            className="w-full h-full flex flex-col items-center justify-between transform-gpu will-change-transform overscroll-y-contain"
           >
+            {/* Mobile Drag Handle */}
+            <div
+              data-drag-handle="true"
+              onClick={(e) => e.stopPropagation()}
+              className="sm:hidden pt-1 pb-2 px-6 flex items-center justify-center touch-none select-none shrink-0"
+            >
+              <div className="w-12 h-1.5 rounded-full bg-white/35 pointer-events-none" />
+            </div>
+
+            {/* Lightbox Top Header */}
+            <div
+              data-sheet-header="true"
+              className="w-full max-w-5xl flex items-center justify-between text-white/90 py-2 px-1 shrink-0"
+              onClick={(e) => e.stopPropagation()}
+            >
             <div className="flex items-center gap-2.5 overflow-hidden">
               <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
                 <ImageIcon className="w-4 h-4 text-emerald-400" />
@@ -1137,6 +1162,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               ))}
             </div>
           )}
+          </div>
         </div>
       )}
 

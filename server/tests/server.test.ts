@@ -10,6 +10,7 @@ import { hasMinRole } from '../src/auth/rbac.js';
 import { evaluateCachedRegionStatus, parseUbillingAlertsPayload } from '../src/alerts.js';
 import { buildDefaultGroupSettings } from '../src/defaults.js';
 import { resolveInlineMimeType } from '../src/uploads.js';
+import { evaluateKyivScheduleMoment } from '../src/telegramNotifier.js';
 
 describe('crypto helpers', () => {
   it('hashes and verifies password with scrypt', async () => {
@@ -100,5 +101,25 @@ describe('inline upload MIME resolution', () => {
     expect(resolveInlineMimeType('xss.html')).toBeNull();
     expect(resolveInlineMimeType('vector.svg')).toBeNull();
     expect(resolveInlineMimeType('installer.exe')).toBeNull();
+  });
+});
+
+describe('Kyiv schedule moment evaluator for Telegram reminders', () => {
+  it('computes Kyiv weekday, minutes, week parity, and slots accurately', () => {
+    // 2026-09-07 is Monday (denom anchor), 06:20 UTC = 09:20 Europe/Kyiv (UTC+3 in September)
+    const d = new Date('2026-09-07T06:20:00Z');
+    const res = evaluateKyivScheduleMoment(d, {
+      anchorMonday: '2026-09-07',
+      anchorWeekType: 'denom',
+      timeSlots: [
+        { id: 1, label: '1 пара', start: '08:00', end: '09:20', startMinutes: 480, endMinutes: 560 },
+        { id: 2, label: '2 пара', start: '09:30', end: '10:50', startMinutes: 570, endMinutes: 650 },
+      ],
+    });
+    expect(res.kyivDateStr).toBe('2026-09-07');
+    expect(res.effectiveDay).toBe('mon');
+    expect(res.currentWeekType).toBe('denom');
+    expect(res.nowMinutes).toBe(9 * 60 + 20);
+    expect(res.activeSlots).toHaveLength(2);
   });
 });

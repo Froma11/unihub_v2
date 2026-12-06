@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { AuthProviders, AuthUser, GroupSummary } from '../types';
+import { AuthProviders, AuthUser, GroupSummary, TelegramNotificationPrefs } from '../types';
 import { apiRequest } from '../api/client';
 import { getTelegramInitData } from '../utils/telegram';
 
@@ -13,8 +13,15 @@ interface AuthContextValue {
   loginEmail: (email: string, password: string, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
   registerEmail: (email: string, password: string, nickname: string, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
   loginTelegramWidget: (payload: Record<string, unknown>, inviteCode?: string) => Promise<{ joinedGroupSlug?: string | null; groups: GroupSummary[] }>;
+  linkTelegramWidget: (payload: Record<string, unknown>) => Promise<void>;
+  sendTestTelegramNotification: () => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (updates: { nickname?: string; avatarFrame?: string; stats?: Record<string, unknown> }) => Promise<void>;
+  updateProfile: (updates: {
+    nickname?: string;
+    avatarFrame?: string;
+    stats?: Record<string, unknown>;
+    telegramNotifications?: Partial<TelegramNotificationPrefs>;
+  }) => Promise<void>;
   trackPairClickStat: () => Promise<void>;
   uploadAvatar: (imageDataUrl: string) => Promise<string>;
   clearAvatar: () => Promise<void>;
@@ -130,6 +137,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return { joinedGroupSlug: res.joinedGroupSlug, groups: me.groups };
   }, [refreshMe]);
 
+  const linkTelegramWidget = useCallback(async (payload: Record<string, unknown>) => {
+    await apiRequest('/api/auth/telegram/link', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    await refreshMe();
+  }, [refreshMe]);
+
+  const sendTestTelegramNotification = useCallback(async () => {
+    await apiRequest('/api/auth/telegram/test', {
+      method: 'POST',
+    });
+  }, []);
+
   const logout = useCallback(async () => {
     await apiRequest('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setUser(null);
@@ -137,7 +158,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const updateProfile = useCallback(
-    async (updates: { nickname?: string; avatarFrame?: string; stats?: Record<string, unknown> }) => {
+    async (updates: {
+      nickname?: string;
+      avatarFrame?: string;
+      stats?: Record<string, unknown>;
+      telegramNotifications?: Partial<TelegramNotificationPrefs>;
+    }) => {
       const res = await apiRequest<{ user: AuthUser; groups: GroupSummary[] }>('/api/auth/me', {
         method: 'PATCH',
         body: JSON.stringify(updates),
@@ -250,6 +276,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginEmail,
         registerEmail,
         loginTelegramWidget,
+        linkTelegramWidget,
+        sendTestTelegramNotification,
         logout,
         updateProfile,
         trackPairClickStat,

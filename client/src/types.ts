@@ -239,6 +239,11 @@ export interface UserStats {
   registeredAt?: number;
 }
 
+export interface TelegramNotificationPrefs {
+  enabled: boolean;
+  leadMinutes: number;
+}
+
 export interface AuthUser {
   id: string;
   email: string | null;
@@ -248,6 +253,7 @@ export interface AuthUser {
   googleLinked: boolean;
   telegramLinked: boolean;
   telegramUsername: string | null;
+  telegramNotifications?: TelegramNotificationPrefs;
   stats: UserStats;
   createdAt: string;
 }

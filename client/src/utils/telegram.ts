@@ -24,6 +24,29 @@ declare global {
   }
 }
 
+export function loadTelegramWidgetScript(): Promise<void> {
+  if (typeof window !== 'undefined' && window.Telegram?.Login?.auth) {
+    return Promise.resolve();
+  }
+  return new Promise((resolve, reject) => {
+    const existing = document.querySelector<HTMLScriptElement>('script[data-unihub-tg-sdk="true"]');
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('Не вдалося завантажити Telegram SDK')), {
+        once: true,
+      });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://telegram.org/js/telegram-widget.js?22';
+    script.async = true;
+    script.setAttribute('data-unihub-tg-sdk', 'true');
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('Не вдалося завантажити Telegram SDK'));
+    document.head.appendChild(script);
+  });
+}
+
 export function initTelegramMiniApp() {
   try {
     const tg = typeof window !== 'undefined' ? window.Telegram?.WebApp : undefined;

@@ -15,6 +15,7 @@ import {
 import { ImportantNote, NoteAttachment, NoteTag, NoteColor } from '../types';
 import { compressImageFile } from '../utils/imageUtils';
 import { BottomSheetModal } from './BottomSheetModal';
+import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 
 interface AddEditNoteModalProps {
   isOpen: boolean;
@@ -69,6 +70,15 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const quickPreviewBackdropRef = useRef<HTMLDivElement | null>(null);
+  const quickPreviewPanelRef = useRef<HTMLDivElement | null>(null);
+
+  useSwipeToDismiss({
+    isOpen: Boolean(previewImage),
+    onClose: () => setPreviewImage(null),
+    panelRef: quickPreviewPanelRef,
+    backdropRef: quickPreviewBackdropRef,
+  });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const totalAttachments = images.length + attachments.length;
@@ -625,17 +635,29 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
 
       {/* Enlarged Quick Preview Modal inside Editor */}
       {previewImage && (
-        <div 
-          className="fixed inset-0 z-[110] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+        <div
+          ref={quickPreviewBackdropRef}
+          className="fixed inset-0 z-[110] bg-black/85 sm:backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setPreviewImage(null)}
         >
-          <div className="relative max-w-3xl max-h-[85vh] flex flex-col items-center">
+          <div
+            ref={quickPreviewPanelRef}
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-3xl max-h-[85vh] flex flex-col items-center transform-gpu will-change-transform overscroll-y-contain"
+          >
+            <div
+              data-drag-handle="true"
+              className="sm:hidden pb-2.5 px-6 flex items-center justify-center touch-none select-none"
+            >
+              <div className="w-12 h-1.5 rounded-full bg-white/40 pointer-events-none" />
+            </div>
             <img
               src={previewImage}
               alt="Enlarged preview"
               className="max-h-[80vh] max-w-full rounded-2xl shadow-2xl object-contain border border-white/20"
             />
             <button
+              type="button"
               onClick={() => setPreviewImage(null)}
               className="absolute -top-3 -right-3 p-2 rounded-full bg-slate-900/90 text-white hover:bg-slate-800 shadow-lg"
             >

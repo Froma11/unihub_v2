@@ -6,6 +6,11 @@ import { generateToken, sha256Hex } from './crypto.js';
 export const SESSION_COOKIE_NAME = 'unihub_v2_session';
 const SESSION_TTL_DAYS = 30;
 
+export interface TelegramNotificationPrefs {
+  enabled: boolean;
+  leadMinutes: number;
+}
+
 export interface AuthenticatedUser {
   id: string;
   email: string | null;
@@ -15,8 +20,19 @@ export interface AuthenticatedUser {
   googleLinked: boolean;
   telegramLinked: boolean;
   telegramUsername: string | null;
+  telegramNotifications: TelegramNotificationPrefs;
   stats: Record<string, unknown>;
   createdAt: string;
+}
+
+export function normalizeTelegramNotificationPrefs(raw: unknown): TelegramNotificationPrefs {
+  const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const rawLead = Number(obj.leadMinutes);
+  const leadMinutes = Number.isFinite(rawLead) ? Math.max(1, Math.min(120, Math.round(rawLead))) : 10;
+  return {
+    enabled: Boolean(obj.enabled),
+    leadMinutes,
+  };
 }
 
 export async function createUserSession(userId: string, reply: FastifyReply): Promise<string> {
@@ -69,12 +85,13 @@ export async function resolveSessionUser(req: FastifyRequest): Promise<Authentic
     google_sub: string | null;
     telegram_id: string | null;
     telegram_username: string | null;
+    telegram_notifications: Record<string, unknown> | null;
     stats: Record<string, unknown>;
     created_at: Date;
     session_id: string;
   }>(
     `SELECT u.id, u.email, u.nickname, u.avatar_url, u.avatar_frame, u.google_sub,
-            u.telegram_id, u.telegram_username, u.stats, u.created_at, s.id AS session_id
+            u.telegram_id, u.telegram_username, u.telegram_notifications, u.stats, u.created_at, s.id AS session_id
      FROM sessions s
      JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = $1 AND s.expires_at > now()`,
@@ -96,6 +113,7 @@ export async function resolveSessionUser(req: FastifyRequest): Promise<Authentic
     googleLinked: Boolean(row.google_sub),
     telegramLinked: Boolean(row.telegram_id),
     telegramUsername: row.telegram_username,
+    telegramNotifications: normalizeTelegramNotificationPrefs(row.telegram_notifications),
     stats: row.stats || {},
     createdAt: row.created_at.toISOString(),
   };

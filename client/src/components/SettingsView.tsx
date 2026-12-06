@@ -18,6 +18,8 @@ import {
   AlertTriangle,
   LogOut,
   Save,
+  Send,
+  ExternalLink,
 } from 'lucide-react';
 import {
   GroupFeatures,
@@ -31,7 +33,9 @@ import {
   TimezoneInfo,
 } from '../types';
 import { apiRequest } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { normalizeGroupFeatures, WORKSPACE_MODULES, WorkspaceFeatureKey } from '../utils/groupFeatures';
+import { loadTelegramWidgetScript } from '../utils/telegram';
 import { UserAvatar } from './UserAvatar';
 
 interface SettingsViewProps {
@@ -104,6 +108,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const canModerate = !isDemo && (group.myRole === 'owner' || group.myRole === 'moderator');
   const isOwner = !isDemo && group.myRole === 'owner';
+  const {
+    user: authUser,
+    providers,
+    updateProfile,
+    linkTelegramWidget,
+    sendTestTelegramNotification,
+  } = useAuth();
 
   const [name, setName] = useState(group.name);
   const [description, setDescription] = useState(group.description || '');
@@ -131,6 +142,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
   const [deleteConfirmSlug, setDeleteConfirmSlug] = useState('');
+  const [tgSaving, setTgSaving] = useState(false);
+  const [tgTesting, setTgTesting] = useState(false);
+  const [tgFeedback, setTgFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [tgLeadInput, setTgLeadInput] = useState<string>(
+    String(authUser?.telegramNotifications?.leadMinutes ?? 10)
+  );
 
   useEffect(() => {
     setName(group.name);
@@ -152,6 +169,119 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   useEffect(() => {
     setCustomLeadInput(String(notificationSettings.leadMinutes || 10));
   }, [notificationSettings.leadMinutes]);
+
+  useEffect(() => {
+    setTgLeadInput(String(authUser?.telegramNotifications?.leadMinutes ?? 10));
+  }, [authUser?.telegramNotifications?.leadMinutes]);
+
+  const tgEnabled = Boolean(authUser?.telegramNotifications?.enabled);
+  const tgLeadMinutes = authUser?.telegramNotifications?.leadMinutes ?? 10;
+
+  const handleToggleTelegramNotif = async () => {
+    if (isDemo || !authUser?.telegramLinked || tgSaving) return;
+    setTgSaving(true);
+    setTgFeedback(null);
+    try {
+      const nextEnabled = !tgEnabled;
+      await updateProfile({
+        telegramNotifications: {
+          enabled: nextEnabled,
+          leadMinutes: tgLeadMinutes,
+        },
+      });
+      setTgFeedback({
+        type: 'ok',
+        text: nextEnabled
+          ? `Telegram-нагадування увімкнено (за ${tgLeadMinutes} хв до пари)`
+          : 'Telegram-нагадування вимкнено',
+      });
+    } catch (err) {
+      setTgFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Не вдалося оновити налаштування Telegram',
+      });
+    } finally {
+      setTgSaving(false);
+    }
+  };
+
+  const handleUpdateTelegramLead = async (minutes: number) => {
+    if (isDemo || !authUser?.telegramLinked) return;
+    const clamped = Math.max(1, Math.min(120, Math.round(minutes)));
+    setTgLeadInput(String(clamped));
+    setTgSaving(true);
+    setTgFeedback(null);
+    try {
+      await updateProfile({
+        telegramNotifications: {
+          enabled: tgEnabled,
+          leadMinutes: clamped,
+        },
+      });
+    } catch (err) {
+      setTgFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Не вдалося змінити час нагадування',
+      });
+    } finally {
+      setTgSaving(false);
+    }
+  };
+
+  const handleTestTelegram = async () => {
+    if (isDemo || tgTesting) return;
+    setTgTesting(true);
+    setTgFeedback(null);
+    try {
+      await sendTestTelegramNotification();
+      setTgFeedback({ type: 'ok', text: 'Тестове повідомлення надіслано у ваш Telegram!' });
+    } catch (err) {
+      setTgFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Не вдалося надіслати тестове повідомлення',
+      });
+    } finally {
+      setTgTesting(false);
+    }
+  };
+
+  const handleLinkTelegram = async () => {
+    if (!providers.telegramBotId || isDemo) return;
+    setTgFeedback(null);
+    setTgSaving(true);
+    try {
+      await loadTelegramWidgetScript();
+      if (!window.Telegram?.Login?.auth) {
+        throw new Error('Telegram SDK недоступний');
+      }
+      window.Telegram.Login.auth(
+        { bot_id: Number(providers.telegramBotId), request_access: 'write' },
+        async (authData) => {
+          if (!authData) {
+            setTgSaving(false);
+            return;
+          }
+          try {
+            await linkTelegramWidget(authData);
+            setTgFeedback({ type: 'ok', text: 'Telegram успішно підключено! Тепер можна увімкнути сповіщення.' });
+          } catch (err) {
+            setTgFeedback({
+              type: 'err',
+              text: err instanceof Error ? err.message : 'Помилка привʼязки Telegram',
+            });
+          } finally {
+            setTgSaving(false);
+          }
+        }
+      );
+    } catch (err) {
+      setTgSaving(false);
+      setTgFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Не вдалося відкрити авторизацію Telegram',
+      });
+    }
+  };
 
   useEffect(() => {
     apiRequest<{
@@ -651,6 +781,145 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Тест сповіщення
             </button>
           </div>
+
+          {/* Telegram Reminders before class */}
+          {!isDemo && providers.telegram && (
+            <div className="pt-3 mt-1 border-t border-slate-100 dark:border-slate-800 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-7 h-7 rounded-xl bg-sky-500/15 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+                    <Send className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      Додатково у Telegram
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {authUser?.telegramLinked
+                        ? authUser.telegramUsername
+                          ? `@${authUser.telegramUsername}`
+                          : 'Акаунт підключено'
+                        : 'Потрібно привʼязати Telegram'}
+                    </div>
+                  </div>
+                </div>
+
+                {authUser?.telegramLinked ? (
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={tgEnabled}
+                    disabled={tgSaving}
+                    onClick={() => void handleToggleTelegramNotif()}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer disabled:opacity-60 ${
+                      tgEnabled ? 'bg-sky-500' : 'bg-slate-300 dark:bg-slate-600'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${
+                        tgEnabled ? 'translate-x-6' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={tgSaving}
+                    onClick={() => void handleLinkTelegram()}
+                    className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center gap-1.5 shrink-0 transition-colors disabled:opacity-60"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Підключити</span>
+                  </button>
+                )}
+              </div>
+
+              {authUser?.telegramLinked && (
+                <>
+                  <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                        За скільки хв писати у Telegram
+                      </span>
+                      <span className="text-xs font-mono font-bold text-sky-600 dark:text-sky-400">
+                        за {tgLeadMinutes} хв
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {[5, 10, 15, 30].map((m) => (
+                        <button
+                          key={m}
+                          type="button"
+                          disabled={tgSaving}
+                          onClick={() => void handleUpdateTelegramLead(m)}
+                          className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all ${
+                            tgLeadMinutes === m
+                              ? 'bg-sky-500 text-white border-sky-500 shadow-2xs'
+                              : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500'
+                          }`}
+                        >
+                          {m} хв
+                        </button>
+                      ))}
+                      <div className="flex items-center gap-1 ml-auto">
+                        <input
+                          type="number"
+                          min={1}
+                          max={120}
+                          value={tgLeadInput}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setTgLeadInput(val);
+                            const n = Number(val);
+                            if (Number.isFinite(n) && n >= 1 && n <= 120) {
+                              void handleUpdateTelegramLead(n);
+                            }
+                          }}
+                          className="w-16 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-center focus:outline-none focus:border-sky-500"
+                        />
+                        <span className="text-[11px] text-slate-500">хв</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={tgTesting}
+                      onClick={() => void handleTestTelegram()}
+                      className="px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-bold flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>{tgTesting ? 'Надсилання...' : 'Тест у Telegram'}</span>
+                    </button>
+                    {providers.telegramBotUsername && (
+                      <a
+                        href={`https://t.me/${providers.telegramBotUsername}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:border-sky-500 flex items-center gap-1.5 transition-colors"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>Відкрити @{providers.telegramBotUsername}</span>
+                      </a>
+                    )}
+                  </div>
+                </>
+              )}
+
+              {tgFeedback && (
+                <div
+                  className={`px-3 py-2 rounded-xl text-[11px] font-bold border ${
+                    tgFeedback.type === 'ok'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                      : 'bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                  }`}
+                >
+                  {tgFeedback.text}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 

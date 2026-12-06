@@ -12,6 +12,7 @@ import {
   X,
 } from 'lucide-react';
 import { NoteAttachment } from '../types';
+import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
 
 interface DocumentPreviewModalProps {
   attachment: NoteAttachment | null;
@@ -156,7 +157,16 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
     return window.location.protocol === 'https:' && host !== 'localhost' && host !== '127.0.0.1';
   }, []);
 
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const docxContainerRef = useRef<HTMLDivElement>(null);
+
+  useSwipeToDismiss({
+    isOpen: Boolean(attachment),
+    onClose,
+    panelRef,
+    backdropRef,
+  });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [textContent, setTextContent] = useState<string | null>(null);
@@ -286,15 +296,28 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
 
   return (
     <div
-      className="fixed inset-0 z-[130] bg-slate-950/85 backdrop-blur-md flex flex-col p-2 sm:p-5 animate-fade-in"
+      ref={backdropRef}
+      className="fixed inset-0 z-[130] bg-slate-950/85 sm:backdrop-blur-md flex flex-col pt-3 sm:p-5 animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-6xl mx-auto flex-1 min-h-0 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden"
+        ref={panelRef}
+        className="w-full max-w-6xl mx-auto flex-1 min-h-0 rounded-t-[28px] sm:rounded-3xl bg-white dark:bg-slate-900 border-t sm:border border-slate-200/80 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden overscroll-y-contain transform-gpu will-change-transform animate-sheet-slide-up sm:animate-mac-modal"
         onClick={(e) => e.stopPropagation()}
       >
+        {/* Mobile Drag Handle */}
+        <div
+          data-drag-handle="true"
+          className="sm:hidden pt-3 pb-1 px-6 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none select-none shrink-0 bg-slate-50/80 dark:bg-slate-900"
+        >
+          <div className="w-12 h-1.5 rounded-full bg-slate-300 dark:bg-slate-700 pointer-events-none" />
+        </div>
+
         {/* Top Bar */}
-        <div className="px-4 sm:px-6 py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-slate-50/80 dark:bg-slate-900">
+        <div
+          data-sheet-header="true"
+          className="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-slate-50/80 dark:bg-slate-900"
+        >
           <div className="flex items-center gap-3 min-w-0 flex-1">
             <div className="w-10 h-10 rounded-2xl bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
               {kind === 'xlsx' || kind === 'csv' ? (

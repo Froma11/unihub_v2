@@ -8,6 +8,7 @@ import { config } from './config.js';
 import { pool, query } from './db.js';
 import { realtimeHub } from './sse.js';
 import { startAlertsPolling } from './alerts.js';
+import { startTelegramNotificationsLoop } from './telegramNotifier.js';
 import { authRoutes } from './routes/auth.js';
 import { groupRoutes } from './routes/groups.js';
 import { scheduleRoutes } from './routes/schedule.js';
@@ -70,6 +71,7 @@ async function bootstrap() {
   await app.register(demoRoutes);
 
   const alertsTimer = startAlertsPolling();
+  const telegramTimer = startTelegramNotificationsLoop();
   const sessionCleanupTimer = setInterval(() => {
     query('DELETE FROM sessions WHERE expires_at < now()').catch(() => {});
     query('DELETE FROM oauth_states WHERE expires_at < now()').catch(() => {});
@@ -77,6 +79,7 @@ async function bootstrap() {
 
   const shutdown = async () => {
     clearInterval(alertsTimer);
+    if (telegramTimer) clearInterval(telegramTimer);
     clearInterval(sessionCleanupTimer);
     realtimeHub.closeAll();
     if (typeof app.server.closeAllConnections === 'function') {

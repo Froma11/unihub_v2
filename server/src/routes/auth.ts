@@ -4,8 +4,14 @@ import { z } from 'zod';
 import { config, hasGoogleAuth, hasTelegramAuth } from '../config.js';
 import { query, withTx } from '../db.js';
 import { generateToken, hashPassword, verifyPassword } from '../auth/crypto.js';
-import { createUserSession, destroyUserSession, resolveSessionUser } from '../auth/session.js';
+import {
+  createUserSession,
+  destroyUserSession,
+  normalizeTelegramNotificationPrefs,
+  resolveSessionUser,
+} from '../auth/session.js';
 import { requireAuth } from '../auth/rbac.js';
+import { sendTelegramBotMessage } from '../telegramNotifier.js';
 import { deleteUploadedUrl, saveBase64Image, saveRemoteAvatar, saveTelegramBotProfileAvatar } from '../uploads.js';
 
 const RegisterSchema = z.object({
@@ -25,6 +31,12 @@ const UpdateMeSchema = z.object({
   nickname: z.string().trim().min(2).max(40).optional(),
   avatarFrame: z.string().trim().max(30).optional(),
   stats: z.record(z.unknown()).optional(),
+  telegramNotifications: z
+    .object({
+      enabled: z.boolean().optional(),
+      leadMinutes: z.number().int().min(1).max(120).optional(),
+    })
+    .optional(),
 });
 
 const TelegramWidgetSchema = z.object({
@@ -213,7 +225,7 @@ export async function authRoutes(app: FastifyInstance) {
     const groups = await listUserGroups(userId);
     req.cookies = req.cookies || {};
     const user = await query(
-      `SELECT id, email, nickname, avatar_url, avatar_frame, google_sub, telegram_id, telegram_username, stats, created_at FROM users WHERE id = $1`,
+      `SELECT id, email, nickname, avatar_url, avatar_frame, google_sub, telegram_id, telegram_username, telegram_notifications, stats, created_at FROM users WHERE id = $1`,
       [userId]
     );
     const u = user.rows[0];
@@ -227,6 +239,7 @@ export async function authRoutes(app: FastifyInstance) {
         googleLinked: Boolean(u.google_sub),
         telegramLinked: Boolean(u.telegram_id),
         telegramUsername: u.telegram_username,
+        telegramNotifications: normalizeTelegramNotificationPrefs(u.telegram_notifications),
         stats: u.stats || {},
         createdAt: u.created_at.toISOString(),
       },
@@ -252,10 +265,11 @@ export async function authRoutes(app: FastifyInstance) {
       google_sub: string | null;
       telegram_id: string | null;
       telegram_username: string | null;
+      telegram_notifications: Record<string, unknown> | null;
       stats: Record<string, unknown>;
       created_at: Date;
     }>(
-      `SELECT id, email, password_hash, nickname, avatar_url, avatar_frame, google_sub, telegram_id, telegram_username, stats, created_at
+      `SELECT id, email, password_hash, nickname, avatar_url, avatar_frame, google_sub, telegram_id, telegram_username, telegram_notifications, stats, created_at
        FROM users WHERE email = $1`,
       [email]
     );
@@ -284,6 +298,7 @@ export async function authRoutes(app: FastifyInstance) {
         googleLinked: Boolean(u.google_sub),
         telegramLinked: Boolean(u.telegram_id),
         telegramUsername: u.telegram_username,
+        telegramNotifications: normalizeTelegramNotificationPrefs(u.telegram_notifications),
         stats: u.stats || {},
         createdAt: u.created_at.toISOString(),
       },
@@ -318,15 +333,29 @@ export async function authRoutes(app: FastifyInstance) {
     const nextNick = parsed.data.nickname ?? user.nickname;
     const nextFrame = parsed.data.avatarFrame ?? user.avatarFrame;
     const nextStats = parsed.data.stats ? { ...user.stats, ...parsed.data.stats } : user.stats;
+    const nextTgNotif = parsed.data.telegramNotifications
+      ? normalizeTelegramNotificationPrefs({
+          ...user.telegramNotifications,
+          ...parsed.data.telegramNotifications,
+        })
+      : user.telegramNotifications;
 
     await query(
-      `UPDATE users SET nickname = $1, avatar_frame = $2, stats = $3, updated_at = now() WHERE id = $4`,
-      [nextNick, nextFrame, JSON.stringify(nextStats), user.id]
+      `UPDATE users
+       SET nickname = $1, avatar_frame = $2, stats = $3, telegram_notifications = $4, updated_at = now()
+       WHERE id = $5`,
+      [nextNick, nextFrame, JSON.stringify(nextStats), JSON.stringify(nextTgNotif), user.id]
     );
 
     const groups = await listUserGroups(user.id);
     return {
-      user: { ...user, nickname: nextNick, avatarFrame: nextFrame, stats: nextStats },
+      user: {
+        ...user,
+        nickname: nextNick,
+        avatarFrame: nextFrame,
+        stats: nextStats,
+        telegramNotifications: nextTgNotif,
+      },
       groups,
     };
   });
@@ -671,4 +700,74 @@ export async function authRoutes(app: FastifyInstance) {
     const groups = await listUserGroups(userId);
     return { success: true, joinedGroupSlug: joinedSlug, groups };
   });
+
+  // Link Telegram account to currently authenticated user (for Email/Google users)
+  app.post('/api/auth/telegram/link', async (req, reply) => {
+    const user = await requireAuth(req, reply);
+    if (!user) return;
+    if (!hasTelegramAuth) {
+      return reply.code(501).send({ error: 'Telegram авторизація не налаштована на сервері' });
+    }
+    const parsed = TelegramWidgetSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ error: 'Невірні дані Telegram' });
+    }
+    if (!verifyTelegramWidgetHash(parsed.data as unknown as Record<string, unknown>, config.telegramBotToken)) {
+      return reply.code(401).send({ error: 'Недійсний підпис Telegram' });
+    }
+
+    const tgId = String(parsed.data.id);
+    const existingOwner = await query<{ id: string }>('SELECT id FROM users WHERE telegram_id = $1', [tgId]);
+    if (existingOwner.rows[0] && existingOwner.rows[0].id !== user.id) {
+      return reply.code(409).send({ error: 'Цей Telegram-акаунт вже привʼязаний до іншого профілю' });
+    }
+
+    await query(
+      `UPDATE users
+       SET telegram_id = $1, telegram_username = COALESCE($2, telegram_username), updated_at = now()
+       WHERE id = $3`,
+      [tgId, parsed.data.username || null, user.id]
+    );
+
+    return {
+      success: true,
+      telegramLinked: true,
+      telegramUsername: parsed.data.username || user.telegramUsername,
+    };
+  });
+
+  // Send a test Telegram class reminder to the current user
+  app.post(
+    '/api/auth/telegram/test',
+    { config: { rateLimit: { max: 10, timeWindow: '1 minute' } } },
+    async (req, reply) => {
+      const user = await requireAuth(req, reply);
+      if (!user) return;
+      if (!hasTelegramAuth) {
+        return reply.code(501).send({ error: 'Telegram-бот не налаштований на сервері' });
+      }
+
+      const rowRes = await query<{ telegram_id: string | null }>('SELECT telegram_id FROM users WHERE id = $1', [user.id]);
+      const tgId = rowRes.rows[0]?.telegram_id;
+      if (!tgId) {
+        return reply.code(400).send({ error: 'Спочатку привʼяжіть Telegram-акаунт у профілі або увійдіть через Telegram' });
+      }
+
+      const lead = user.telegramNotifications.leadMinutes || 10;
+      const result = await sendTelegramBotMessage(
+        tgId,
+        [
+          `✅ <b>UniHub 2.0: Тестове сповіщення!</b>`,
+          ``,
+          `Telegram-нагадування працюють. Ви отримуватимете повідомлення за <b>${lead} хв</b> до початку кожної пари.`,
+          `🌐 <a href="${config.appUrl}">Відкрити UniHub</a>`,
+        ].join('\n')
+      );
+
+      if (!result.ok) {
+        return reply.code(400).send({ error: result.error || 'Не вдалося надіслати повідомлення у Telegram' });
+      }
+      return { success: true };
+    }
+  );
 }
