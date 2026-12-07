@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Loader2, AlertCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useGroupData } from '../hooks/useGroupData';
@@ -9,6 +9,7 @@ import { WorkspaceActions, WorkspaceShell } from '../components/WorkspaceShell';
 export const GroupWorkspacePage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const {
     user,
     groups,
@@ -24,9 +25,10 @@ export const GroupWorkspacePage: React.FC = () => {
 
   useEffect(() => {
     if (!authLoading && !user) {
-      navigate('/auth', { replace: true });
+      const target = `${location.pathname}${location.search}`;
+      navigate(`/auth?redirect=${encodeURIComponent(target)}`, { replace: true });
     }
-  }, [authLoading, user, navigate]);
+  }, [authLoading, user, navigate, location.pathname, location.search]);
 
   const groupData = useGroupData(user ? slug : undefined, () => {
     void refreshMe();
@@ -58,7 +60,7 @@ export const GroupWorkspacePage: React.FC = () => {
   if (authLoading || groupData.isLoading) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F14] flex flex-col items-center justify-center gap-3 font-comfortaa text-slate-500">
-        <Loader2 className="w-8 h-8 animate-spin text-brand-green" />
+        <Loader2 className="w-8 h-8 animate-spin text-brand-green dark:text-emerald-400" />
         <span className="text-xs font-bold">Завантаження простору групи...</span>
       </div>
     );

@@ -3,12 +3,67 @@ import { z } from 'zod';
 import { query, withTx } from '../db.js';
 import { generateInviteCode, slugifyGroupName } from '../auth/crypto.js';
 import { requireAuth, requireGroupRole } from '../auth/rbac.js';
-import { buildDefaultGroupSettings, GroupSettings } from '../defaults.js';
+import {
+  buildDefaultGroupSettings,
+  COLLEGE_TIME_SLOTS,
+  GroupSettings,
+  SCHOOL_TIME_SLOTS,
+  UNIVERSITY_TIME_SLOTS,
+} from '../defaults.js';
 import { realtimeHub } from '../sse.js';
+
+const TimeSlotSchema = z.object({
+  id: z.number().int().min(1).max(20),
+  label: z.string().trim().min(1).max(40),
+  start: z.string().regex(/^\d{2}:\d{2}$/),
+  end: z.string().regex(/^\d{2}:\d{2}$/),
+  startMinutes: z.number().int().min(0).max(1440),
+  endMinutes: z.number().int().min(0).max(1440),
+});
+
+const SubgroupSchema = z.object({
+  id: z.string().trim().min(1).max(60),
+  name: z.string().trim().min(1).max(80),
+  shortName: z.string().trim().max(40).optional(),
+});
+
+const GroupSettingsPatchSchema = z.object({
+  timeSlots: z.array(TimeSlotSchema).min(1).max(12).optional(),
+  dayTimeSlots: z.record(z.array(TimeSlotSchema).max(12)).optional(),
+  parityEnabled: z.boolean().optional(),
+  anchorMonday: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+  anchorWeekType: z.enum(['num', 'denom']).optional(),
+  academicMode: z.enum(['study', 'session', 'vacation']).optional(),
+  saturdayConfig: z
+    .object({
+      enabled: z.boolean().optional(),
+      mode: z.enum(['own', 'duplicate']).optional(),
+      overrideDay: z.enum(['auto', 'off', 'mon', 'tue', 'wed', 'thu', 'fri']).optional(),
+    })
+    .optional(),
+  discordUrl: z.string().trim().max(500).optional(),
+  alertRegion: z.string().trim().max(120).optional(),
+  alertDistrict: z.string().trim().max(120).optional(),
+  notesPolicy: z.enum(['all', 'moderators']).optional(),
+  features: z
+    .object({
+      schedule: z.boolean().optional(),
+      links: z.boolean().optional(),
+      announcements: z.boolean().optional(),
+      teachers: z.boolean().optional(),
+      marketplace: z.boolean().optional(),
+      notes: z.boolean().optional(),
+      airAlerts: z.boolean().optional(),
+    })
+    .optional(),
+  subgroups: z.array(SubgroupSchema).max(20).optional(),
+  disciplines: z.array(z.record(z.unknown())).max(200).optional(),
+});
 
 const CreateGroupSchema = z.object({
   name: z.string().trim().min(2, 'Назва групи мінімум 2 символи').max(60),
   institutionType: z.enum(['university', 'college', 'school', 'custom']).default('university'),
+  bellsPreset: z.enum(['university', 'college', 'school']).optional(),
   description: z.string().trim().max(300).optional(),
   alertRegion: z.string().trim().max(80).optional(),
   alertDistrict: z.string().trim().max(120).optional(),
@@ -31,7 +86,7 @@ const UpdateGroupSettingsSchema = z.object({
   description: z.string().trim().max(300).optional(),
   institutionType: z.enum(['university', 'college', 'school', 'custom']).optional(),
   inviteEnabled: z.boolean().optional(),
-  settings: z.record(z.unknown()).optional(),
+  settings: GroupSettingsPatchSchema.optional(),
 });
 
 const UpdateMembershipSchema = z.object({
@@ -103,7 +158,16 @@ export async function groupRoutes(app: FastifyInstance) {
     }
 
     const baseSlug = slugifyGroupName(parsed.data.name);
+    const presetSlots =
+      parsed.data.bellsPreset === 'college'
+        ? COLLEGE_TIME_SLOTS
+        : parsed.data.bellsPreset === 'school'
+          ? SCHOOL_TIME_SLOTS
+          : parsed.data.bellsPreset === 'university'
+            ? UNIVERSITY_TIME_SLOTS
+            : undefined;
     const settings = buildDefaultGroupSettings(parsed.data.institutionType, {
+      ...(presetSlots ? { timeSlots: presetSlots } : {}),
       ...(parsed.data.alertRegion ? { alertRegion: parsed.data.alertRegion } : {}),
       ...(parsed.data.alertDistrict !== undefined ? { alertDistrict: parsed.data.alertDistrict } : {}),
       ...(parsed.data.parityEnabled !== undefined ? { parityEnabled: parsed.data.parityEnabled } : {}),
@@ -276,7 +340,7 @@ export async function groupRoutes(app: FastifyInstance) {
 
     const incomingSettings = parsed.data.settings || {};
     // Validate URL fields if present
-    for (const urlKey of ['discordUrl']) {
+    for (const urlKey of ['discordUrl'] as const) {
       const val = incomingSettings[urlKey];
       if (typeof val === 'string' && val.trim() && !/^https?:\/\//i.test(val.trim())) {
         return reply.code(400).send({ error: `Неприпустима адреса ${urlKey}: дозволені лише http:// або https://` });

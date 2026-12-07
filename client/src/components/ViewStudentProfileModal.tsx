@@ -46,7 +46,7 @@ export const ViewStudentProfileModal: React.FC<ViewStudentProfileModalProps> = (
 
   return (
     <BottomSheetModal isOpen={isOpen} onClose={onClose} maxWidthClass="max-w-md" ariaLabel="Профіль учасника">
-      <div data-sheet-header="true" className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
+      <div data-sheet-header="true" className="p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-2xl bg-emerald-500/10 text-emerald-500">
             <GraduationCap className="w-5 h-5" />
@@ -64,7 +64,7 @@ export const ViewStudentProfileModal: React.FC<ViewStudentProfileModalProps> = (
         </button>
       </div>
 
-      <div className="p-6 space-y-5">
+      <div className="p-6 space-y-5 overflow-y-auto custom-scrollbar flex-1">
         <div className="flex items-center gap-4">
           <UserAvatar
             src={student.avatarUrl}
@@ -94,7 +94,7 @@ export const ViewStudentProfileModal: React.FC<ViewStudentProfileModalProps> = (
         <div className="grid grid-cols-2 gap-2.5">
           <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/70">
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-              <Clock className="w-3.5 h-3.5 text-brand-green" />
+              <Clock className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" />
               <span>Час на сайті</span>
             </div>
             <div className="text-base font-black text-slate-900 dark:text-white mt-1">

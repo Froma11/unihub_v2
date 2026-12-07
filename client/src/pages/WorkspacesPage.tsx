@@ -43,9 +43,9 @@ export const WorkspacesPage: React.FC = () => {
   const [groupName, setGroupName] = useState('');
   const [institutionType, setInstitutionType] = useState<InstitutionType>('university');
   const [description, setDescription] = useState('');
-  const [bellsPreset, setBellsPreset] = useState<'university' | 'college'>('university');
+  const [bellsPreset, setBellsPreset] = useState<'university' | 'college' | 'school'>('university');
   const [parityEnabled, setParityEnabled] = useState(true);
-  const [alertRegion, setAlertRegion] = useState('Дніпропетровська область');
+  const [alertRegion, setAlertRegion] = useState('м. Київ');
   const [alertDistrict, setAlertDistrict] = useState('');
   const [features, setFeatures] = useState(() => normalizeGroupFeatures());
   const [regions, setRegions] = useState<string[]>(FALLBACK_REGIONS);
@@ -155,7 +155,7 @@ export const WorkspacesPage: React.FC = () => {
               <GraduationCap className="w-5 h-5" />
             </div>
             <span className="font-black text-base">
-              UniHub <span className="text-brand-green">2.0</span>
+              UniHub <span className="text-brand-green dark:text-emerald-400">2.0</span>
             </span>
           </Link>
 
@@ -212,7 +212,7 @@ export const WorkspacesPage: React.FC = () => {
           <div className="rounded-3xl bg-white dark:bg-slate-900 border-2 border-brand-green/30 p-6 sm:p-8 shadow-card space-y-6">
             <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-4">
               <div>
-                <span className="text-[11px] font-bold text-brand-green uppercase tracking-wider">
+                <span className="text-[11px] font-bold text-brand-green dark:text-emerald-400 uppercase tracking-wider">
                   Крок {wizardStep} з 3
                 </span>
                 <h2 className="text-lg font-black text-slate-900 dark:text-white">
@@ -255,7 +255,8 @@ export const WorkspacesPage: React.FC = () => {
                     onChange={(e) => {
                       const val = e.target.value as InstitutionType;
                       setInstitutionType(val);
-                      if (val === 'college' || val === 'school') setBellsPreset('college');
+                      if (val === 'school') setBellsPreset('school');
+                      else if (val === 'college') setBellsPreset('college');
                       else setBellsPreset('university');
                     }}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold"
@@ -285,11 +286,12 @@ export const WorkspacesPage: React.FC = () => {
                   <label className="block text-xs font-bold uppercase mb-1">Шаблон розкладу дзвінків</label>
                   <select
                     value={bellsPreset}
-                    onChange={(e) => setBellsPreset(e.target.value as 'university' | 'college')}
+                    onChange={(e) => setBellsPreset(e.target.value as 'university' | 'college' | 'school')}
                     className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm font-semibold"
                   >
                     <option value="university">Університетський (пари 80 хв)</option>
-                    <option value="college">Коледж (2x45 хв з перервою)</option>
+                    <option value="college">Коледж (з 8:15, пари 80 хв)</option>
+                    <option value="school">Школа (уроки по 45 хв)</option>
                   </select>
                 </div>
 
@@ -383,7 +385,14 @@ export const WorkspacesPage: React.FC = () => {
               {wizardStep < 3 ? (
                 <button
                   type="button"
-                  onClick={() => setWizardStep((s) => (s + 1) as 1 | 2 | 3)}
+                  onClick={() => {
+                    if (wizardStep === 1 && groupName.trim().length < 2) {
+                      setCreateError('Введіть назву групи (мінімум 2 символи)');
+                      return;
+                    }
+                    setCreateError(null);
+                    setWizardStep((s) => (s + 1) as 1 | 2 | 3);
+                  }}
                   className="px-5 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold flex items-center gap-1.5"
                 >
                   <span>Далі</span>
@@ -406,10 +415,10 @@ export const WorkspacesPage: React.FC = () => {
         {/* Join by Invite Code */}
         <form
           onSubmit={handleJoinByCode}
-          className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-xs flex flex-col sm:flex-row gap-3 items-stretch sm:items-center"
+          className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row gap-3 items-stretch sm:items-center"
         >
           <div className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 shrink-0">
-            <KeyRound className="w-4 h-4 text-brand-green" />
+            <KeyRound className="w-4 h-4 text-brand-green dark:text-emerald-400" />
             <span>Маєте інвайт-код або посилання?</span>
           </div>
           <input
@@ -431,7 +440,7 @@ export const WorkspacesPage: React.FC = () => {
         {/* Groups Grid */}
         {groups.length === 0 ? (
           <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-10 text-center space-y-3">
-            <GraduationCap className="w-10 h-10 text-brand-green mx-auto" />
+            <GraduationCap className="w-10 h-10 text-brand-green dark:text-emerald-400 mx-auto" />
             <h2 className="text-lg font-bold">У вас ще немає жодної групи</h2>
             <p className="text-xs text-slate-500 max-w-md mx-auto">
               Натисніть «Створити простір групи» зверху або попросіть старосту скинути інвайт-посилання.
@@ -446,7 +455,7 @@ export const WorkspacesPage: React.FC = () => {
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-brand-green">
+                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-brand-green dark:text-emerald-400">
                       {g.myRole === 'owner' ? 'Власник' : g.myRole === 'moderator' ? 'Модератор' : 'Учасник'}
                     </span>
                     <span className="text-xs text-slate-400 font-semibold flex items-center gap-1">

@@ -63,6 +63,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
   const esRef = useRef<EventSource | null>(null);
   const revokedRef = useRef(onAccessRevoked);
   revokedRef.current = onAccessRevoked;
+  const prevFeaturesRef = useRef<Record<string, boolean | undefined>>({});
 
   const syncMembersAndRoleQuiet = useCallback(async (groupId: string) => {
     try {
@@ -87,6 +88,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
       const gRes = await apiRequest<{ group: GroupSummary }>(`/api/groups/${encodeURIComponent(slugOrId)}`);
       const g = gRes.group;
       setGroup(g);
+      prevFeaturesRef.current = { ...(g.settings?.features || {}) };
 
       const [schedRes, notesRes, membersRes, teachersRes, marketRes, annRes] = await Promise.all([
         apiRequest<{ items: SubjectItem[] }>(`/api/groups/${g.id}/schedule`),
@@ -164,14 +166,41 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
     es.addEventListener('teachers', (e: MessageEvent) => {
       try {
         const list = JSON.parse(e.data);
-        if (Array.isArray(list)) setTeachers(list);
+        if (Array.isArray(list)) {
+          setTeachers((prev) => {
+            const mineByCommentId = new Map<string, boolean>();
+            for (const t of prev) {
+              for (const c of t.comments || []) {
+                if (c.isMine !== undefined) mineByCommentId.set(c.id, c.isMine);
+              }
+            }
+            return list.map((t: TeacherProfile) => ({
+              ...t,
+              comments: (t.comments || []).map((c) => ({
+                ...c,
+                ...(c.isMine === undefined && mineByCommentId.has(c.id) ? { isMine: mineByCommentId.get(c.id) } : {}),
+              })),
+            }));
+          });
+        }
       } catch {}
     });
 
     es.addEventListener('marketplace', (e: MessageEvent) => {
       try {
         const list = JSON.parse(e.data);
-        if (Array.isArray(list)) setMarketplace(list);
+        if (Array.isArray(list)) {
+          setMarketplace((prev) => {
+            const mineById = new Map<string, boolean>();
+            for (const it of prev) {
+              if (it.isMine !== undefined) mineById.set(it.id, it.isMine);
+            }
+            return list.map((it: MarketplaceItem) => ({
+              ...it,
+              ...(it.isMine === undefined && mineById.has(it.id) ? { isMine: mineById.get(it.id) } : {}),
+            }));
+          });
+        }
       } catch {}
     });
 
@@ -197,8 +226,10 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
                 }
               : prev
           );
-          // Quietly sync newly toggled modules without reloading the page
-          if (updated?.settings?.features?.notes !== false) {
+          const prevFeatures = prevFeaturesRef.current;
+          const nextFeatures: Record<string, boolean | undefined> = updated?.settings?.features || {};
+          // Quietly sync only modules that were just re-enabled
+          if (prevFeatures.notes === false && nextFeatures.notes !== false) {
             apiRequest<{ notes: ImportantNote[]; contacts: ImportantContact[] }>(`/api/groups/${group.id}/notes`)
               .then((r) => {
                 setNotes(r.notes || []);
@@ -206,21 +237,22 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
               })
               .catch(() => {});
           }
-          if (updated?.settings?.features?.teachers !== false) {
+          if (prevFeatures.teachers === false && nextFeatures.teachers !== false) {
             apiRequest<{ teachers: TeacherProfile[] }>(`/api/groups/${group.id}/teachers`)
               .then((r) => setTeachers(r.teachers || []))
               .catch(() => {});
           }
-          if (updated?.settings?.features?.marketplace !== false) {
+          if (prevFeatures.marketplace === false && nextFeatures.marketplace !== false) {
             apiRequest<{ items: MarketplaceItem[] }>(`/api/groups/${group.id}/marketplace`)
               .then((r) => setMarketplace(r.items || []))
               .catch(() => {});
           }
-          if (updated?.settings?.features?.announcements !== false) {
+          if (prevFeatures.announcements === false && nextFeatures.announcements !== false) {
             apiRequest<{ announcements: GroupAnnouncement[] }>(`/api/groups/${group.id}/announcements`)
               .then((r) => setAnnouncements(r.announcements || []))
               .catch(() => {});
           }
+          prevFeaturesRef.current = { ...nextFeatures };
         }
       } catch {}
     });
@@ -492,7 +524,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
 
   const addTeacherComment = async (
     teacherId: string,
-    comment: { text: string; rating?: 'like' | 'dislike' | 'neutral' }
+    comment: { text: string; rating?: 'like' | 'dislike' | 'neutral'; isAnonymous?: boolean }
   ) => {
     if (!group) return;
     const res = await apiRequest<{ teachers: TeacherProfile[] }>(

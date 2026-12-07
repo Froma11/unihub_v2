@@ -125,11 +125,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [description, setDescription] = useState(group.description || '');
   const [institutionType, setInstitutionType] = useState<InstitutionType>(group.institutionType || 'university');
   const [discordUrl, setDiscordUrl] = useState(group.settings.discordUrl || '');
-  const [alertRegion, setAlertRegion] = useState(group.settings.alertRegion || 'Дніпропетровська область');
+  const [alertRegion, setAlertRegion] = useState(group.settings.alertRegion || 'м. Київ');
   const [alertDistrict, setAlertDistrict] = useState(group.settings.alertDistrict || '');
   const [notesPolicy, setNotesPolicy] = useState<'all' | 'moderators'>(group.settings.notesPolicy || 'all');
   const [parityEnabled, setParityEnabled] = useState(group.settings.parityEnabled !== false);
-  const [anchorWeekType, setAnchorWeekType] = useState<'num' | 'denom'>(group.settings.anchorWeekType || 'num');
+  const [anchorWeekType, setAnchorWeekType] = useState<'num' | 'denom'>(group.settings.anchorWeekType || 'denom');
   const [anchorMonday, setAnchorMonday] = useState(group.settings.anchorMonday || '');
   const [academicMode, setAcademicMode] = useState<AcademicPeriodMode>(group.settings.academicMode || 'study');
   const academicModeRef = useRef<AcademicPeriodMode>(academicMode);
@@ -167,7 +167,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     setAlertDistrict(group.settings.alertDistrict || '');
     setNotesPolicy(group.settings.notesPolicy || 'all');
     setParityEnabled(group.settings.parityEnabled !== false);
-    setAnchorWeekType(group.settings.anchorWeekType || 'num');
+    setAnchorWeekType(group.settings.anchorWeekType || 'denom');
     setAnchorMonday(group.settings.anchorMonday || '');
     const nextAcademicMode = group.settings.academicMode || 'study';
     academicModeRef.current = nextAcademicMode;
@@ -528,7 +528,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Users className="w-5 h-5 text-brand-green" />
+            <Users className="w-5 h-5 text-brand-green dark:text-emerald-400" />
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Запрошення одногрупників та ролі ({members.length})
             </h3>
@@ -599,7 +599,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 >
                   <UserAvatar src={m.avatarUrl} alt={m.nickname} sizeClass="w-9 h-9" roundedClass="rounded-full" />
                   <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5 group-hover:text-brand-green transition-colors">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5 group-hover:text-brand-green dark:group-hover:text-emerald-400 transition-colors">
                       <span>{m.nickname}</span>
                       {isSelf && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">Ви</span>}
                     </div>
@@ -643,9 +643,23 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ) : (
                     <>
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                        <Shield className="w-3 h-3 text-brand-green" />
+                        <Shield className="w-3 h-3 text-brand-green dark:text-emerald-400" />
                         {m.role === 'owner' ? 'Власник' : m.role === 'moderator' ? 'Модератор' : 'Учасник'}
                       </span>
+                      {canModerate && !isSelf && m.role === 'member' && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (window.confirm(`Вилучити ${m.nickname} з групи?`)) {
+                              void onRemoveMember(m.userId);
+                            }
+                          }}
+                          className="p-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                          title="Вилучити учасника"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      )}
                       {!isDemo && isSelf && m.role !== 'owner' && (
                         <button
                           type="button"
@@ -673,7 +687,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-4">
           <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Clock className="w-5 h-5 text-brand-green" />
+            <Clock className="w-5 h-5 text-brand-green dark:text-emerald-400" />
             <span>Час пар, субота та часовий пояс</span>
           </h3>
 
@@ -689,7 +703,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {group.settings.timeSlots.length} пар у розкладі
                 </div>
               </div>
-              <Clock className="w-4 h-4 text-brand-green" />
+              <Clock className="w-4 h-4 text-brand-green dark:text-emerald-400" />
             </button>
 
             <button
@@ -703,7 +717,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {group.settings.saturdayConfig.enabled ? 'Увімкнено' : 'Вимкнено'}
                 </div>
               </div>
-              <Calendar className="w-4 h-4 text-brand-green" />
+              <Calendar className="w-4 h-4 text-brand-green dark:text-emerald-400" />
             </button>
 
             <button
@@ -717,7 +731,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {timezoneInfo.flag} {timezoneInfo.displayLabel}
                 </div>
               </div>
-              <Globe className="w-4 h-4 text-brand-green" />
+              <Globe className="w-4 h-4 text-brand-green dark:text-emerald-400" />
             </button>
 
             {subgroups.length > 0 && !isDemo && (
@@ -745,7 +759,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Notifications */}
         <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-4">
           <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            <Bell className="w-5 h-5 text-brand-green" />
+            <Bell className="w-5 h-5 text-brand-green dark:text-emerald-400" />
             <span>Сповіщення про початок пар</span>
           </h3>
 
@@ -764,7 +778,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
                 За скільки хвилин нагадувати
               </span>
-              <span className="text-xs font-mono font-bold text-brand-green">
+              <span className="text-xs font-mono font-bold text-brand-green dark:text-emerald-400">
                 за {notificationSettings.leadMinutes} хв
               </span>
             </div>
@@ -777,7 +791,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   onClick={() => onUpdateNotificationSettings({ leadMinutes: m })}
                   className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all ${
                     notificationSettings.leadMinutes === m
-                      ? 'bg-brand-green text-white border-brand-green shadow-2xs'
+                      ? 'bg-brand-green text-white border-brand-green shadow-sm'
                       : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand-green'
                   }`}
                 >
@@ -917,7 +931,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           onClick={() => void handleUpdateTelegramLead(m)}
                           className={`px-2.5 py-1 rounded-xl text-xs font-bold border transition-all ${
                             tgLeadMinutes === m
-                              ? 'bg-sky-500 text-white border-sky-500 shadow-2xs'
+                              ? 'bg-sky-500 text-white border-sky-500 shadow-sm'
                               : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500'
                           }`}
                         >
@@ -930,10 +944,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           min={1}
                           max={120}
                           value={tgLeadInput}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setTgLeadInput(val);
-                            const n = Number(val);
+                          onChange={(e) => setTgLeadInput(e.target.value)}
+                          onBlur={() => {
+                            const n = Number(tgLeadInput);
                             if (Number.isFinite(n) && n >= 1 && n <= 120) {
                               void handleUpdateTelegramLead(n);
                             }
@@ -941,6 +954,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                           className="w-16 px-2 py-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-center focus:outline-none focus:border-sky-500"
                         />
                         <span className="text-[11px] text-slate-500">хв</span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const n = Number(tgLeadInput);
+                            if (Number.isFinite(n) && n >= 1 && n <= 120) {
+                              void handleUpdateTelegramLead(n);
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-sky-500 hover:bg-sky-600 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                        >
+                          Застосувати
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -992,7 +1017,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <form onSubmit={handleSaveGeneral} className="space-y-5">
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Siren className="w-5 h-5 text-brand-green" />
+                <Siren className="w-5 h-5 text-brand-green dark:text-emerald-400" />
                 <span>Налаштування групи, модулів та тривог</span>
               </h3>
               <button
@@ -1131,6 +1156,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div>
               <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                Дата опорного понеділка (необов&apos;язково)
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={anchorMonday}
+                  onChange={(e) => setAnchorMonday(e.target.value)}
+                  disabled={!parityEnabled}
+                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold disabled:opacity-50"
+                />
+                {(['num', 'denom'] as const).map((wk) => (
+                  <button
+                    key={wk}
+                    type="button"
+                    disabled={!parityEnabled}
+                    onClick={() => {
+                      const d = new Date();
+                      const dayOffset = (d.getDay() + 6) % 7;
+                      d.setDate(d.getDate() - dayOffset);
+                      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                      setAnchorMonday(iso);
+                      setAnchorWeekType(wk);
+                    }}
+                    className="px-2 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300 hover:border-brand-green disabled:opacity-50 whitespace-nowrap cursor-pointer"
+                    title={`Встановити поточний тиждень як ${wk === 'num' ? 'Чисельник' : 'Знаменник'}`}
+                  >
+                    {wk === 'num' ? 'Зараз Чис' : 'Зараз Знам'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                 Хто може додавати замітки
               </label>
               <select
@@ -1142,6 +1201,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <option value="moderators">Тільки модератори і власник</option>
               </select>
             </div>
+          </div>
+
+          <div className="pt-2 flex justify-end">
+            <button
+              type="submit"
+              disabled={saving}
+              className="px-5 py-2.5 rounded-xl bg-brand-green hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm shadow-brand-green/20 cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>{saving ? 'Збереження...' : 'Зберегти загальні налаштування'}</span>
+            </button>
           </div>
           </form>
 
@@ -1212,7 +1282,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   >
                     <div
                       className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                        active ? 'bg-white/80 dark:bg-slate-900/60 shadow-2xs' : 'bg-white dark:bg-slate-900'
+                        active ? 'bg-white/80 dark:bg-slate-900/60 shadow-sm' : 'bg-white dark:bg-slate-900'
                       }`}
                     >
                       <Icon className={`w-4 h-4 ${active ? item.iconCls : 'text-slate-400'}`} />

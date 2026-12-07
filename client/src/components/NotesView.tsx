@@ -54,7 +54,7 @@ interface NotesViewProps {
   onTogglePinNote: (id: string) => void | Promise<unknown>;
   onResetToDefaults?: () => void;
   onExportJson: () => void;
-  onImportJson?: (json: string) => void;
+  onImportJson?: (json: string) => void | Promise<unknown>;
 }
 
 type MainFilter = 'all' | 'contacts' | 'notes' | 'pinned' | 'photos';
@@ -183,9 +183,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
   };
 
   // Format telegram link
+  const getTelegramHandle = (tg: string) =>
+    tg
+      .trim()
+      .replace(/^https?:\/\/(t\.me|telegram\.me)\//i, '')
+      .replace(/^t\.me\//i, '')
+      .replace(/^@+/, '');
+
   const getTelegramUrl = (tg: string) => {
-    const clean = tg.trim().replace(/^@/, '');
-    if (tg.startsWith('http://') || tg.startsWith('https://')) return tg;
+    const clean = getTelegramHandle(tg);
     return `https://t.me/${clean}`;
   };
 
@@ -271,13 +277,18 @@ export const NotesView: React.FC<NotesViewProps> = ({
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = (event) => {
+    reader.onload = async (event) => {
       const content = event.target?.result as string;
       if (content && onImportJson) {
-        onImportJson(content);
+        try {
+          await Promise.resolve(onImportJson(content));
+        } catch (err) {
+          alert(err instanceof Error ? err.message : 'Не вдалося імпортувати файл');
+        }
       }
     };
     reader.readAsText(file);
+    e.target.value = '';
   };
 
   const totalResults = filteredContacts.length + filteredNotes.length;
@@ -310,7 +321,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 className="px-3.5 py-2.5 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm shadow-brand-green/20 flex items-center gap-1.5 active:scale-95"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ Контакт / Телефон</span>
+                <span>Контакт / Телефон</span>
               </button>
             )}
 
@@ -320,7 +331,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                 className="px-3.5 py-2.5 rounded-xl bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 active:scale-95"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ Нова замітка</span>
+                <span>Нова замітка</span>
               </button>
             )}
 
@@ -389,7 +400,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               onClick={() => setMainFilter('all')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 ${
                 mainFilter === 'all'
-                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -399,7 +410,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               onClick={() => setMainFilter('contacts')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1 ${
                 mainFilter === 'contacts'
-                  ? 'bg-white dark:bg-slate-700 text-brand-green dark:text-emerald-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-700 text-brand-green dark:text-emerald-400 shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -410,7 +421,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               onClick={() => setMainFilter('notes')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1 ${
                 mainFilter === 'notes'
-                  ? 'bg-white dark:bg-slate-700 text-amber-600 dark:text-amber-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-700 text-amber-600 dark:text-amber-400 shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -421,7 +432,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               onClick={() => setMainFilter('pinned')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1 ${
                 mainFilter === 'pinned'
-                  ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-400 shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -432,7 +443,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
               onClick={() => setMainFilter('photos')}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all shrink-0 flex items-center gap-1 ${
                 mainFilter === 'photos'
-                  ? 'bg-white dark:bg-slate-700 text-brand-green dark:text-emerald-400 shadow-xs'
+                  ? 'bg-white dark:bg-slate-700 text-brand-green dark:text-emerald-400 shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -447,7 +458,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
       {/* Empty State */}
       {totalResults === 0 && (
         <div className="text-center py-16 px-4 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-card">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-brand-green flex items-center justify-center mx-auto mb-3.5">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 text-brand-green dark:text-emerald-400 flex items-center justify-center mx-auto mb-3.5">
             <BookMarked className="w-7 h-7" />
           </div>
           <h3 className="text-lg font-bold text-slate-800 dark:text-slate-200">
@@ -466,24 +477,24 @@ export const NotesView: React.FC<NotesViewProps> = ({
             >
               Очистити пошук
             </button>
-          ) : (
+          ) : canCreate ? (
             <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
               <button
                 onClick={handleOpenAddContact}
                 className="px-4 py-2.5 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm shadow-brand-green/20 flex items-center gap-1.5 active:scale-95"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ Додати контакт / телефон</span>
+                <span>Додати контакт / телефон</span>
               </button>
               <button
                 onClick={handleOpenAddNote}
                 className="px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white hover:bg-slate-800 dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 active:scale-95"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ Створити замітку</span>
+                <span>Створити замітку</span>
               </button>
             </div>
-          )}
+          ) : null}
         </div>
       )}
 
@@ -492,7 +503,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
         <div className="space-y-4">
           <div className="flex items-center justify-between px-1">
             <div className="flex items-center gap-2">
-              <Phone className="w-4 h-4 text-brand-green" />
+              <Phone className="w-4 h-4 text-brand-green dark:text-emerald-400" />
               <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                 Важливі телефони & Контакти ({filteredContacts.length})
               </h3>
@@ -523,17 +534,19 @@ export const NotesView: React.FC<NotesViewProps> = ({
                         {catConfig.label}
                       </span>
 
-                      {canModerate && (
+                      {(canModerate || (canCreate && currentUserId && c.authorId === currentUserId)) && (
                         <div className="flex items-center gap-1 text-slate-400">
-                          <button
-                            onClick={() => Promise.resolve(onTogglePinContact(c.id)).catch(() => {})}
-                            className={`p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
-                              c.isPinned ? 'text-amber-500' : 'hover:text-slate-700 dark:hover:text-slate-200'
-                            }`}
-                            title={c.isPinned ? 'Відкріпити' : 'Закріпити зверху'}
-                          >
-                            <Pin className="w-3.5 h-3.5" />
-                          </button>
+                          {canModerate && (
+                            <button
+                              onClick={() => Promise.resolve(onTogglePinContact(c.id)).catch(() => {})}
+                              className={`p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
+                                c.isPinned ? 'text-amber-500' : 'hover:text-slate-700 dark:hover:text-slate-200'
+                              }`}
+                              title={c.isPinned ? 'Відкріпити' : 'Закріпити зверху'}
+                            >
+                              <Pin className="w-3.5 h-3.5" />
+                            </button>
+                          )}
 
                           <button
                             onClick={() => handleOpenEditContact(c)}
@@ -593,14 +606,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
                         <div className="flex items-center gap-1.5">
                           <button
                             onClick={() => handleCopy(c.phone, `phone-${c.id}`)}
-                            className="p-2 rounded-xl bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-green shadow-xs transition-colors"
+                            className="p-2 rounded-xl bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-green dark:hover:text-emerald-400 shadow-sm transition-colors"
                             title="Скопіювати номер"
                           >
                             {isPhoneCopied ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
                           </button>
                           <a
                             href={getTelUri(c.phone)}
-                            className="px-3 py-1.5 rounded-xl bg-brand-green text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-xs"
+                            className="px-3 py-1.5 rounded-xl bg-brand-green text-white text-xs font-bold hover:bg-emerald-700 transition-colors shadow-sm"
                             title="Викликати"
                           >
                             Дзвінок
@@ -613,13 +626,13 @@ export const NotesView: React.FC<NotesViewProps> = ({
                         <div className="mt-2.5 pt-2.5 border-t border-emerald-100/80 dark:border-emerald-900/30 flex items-center justify-between text-xs sm:text-[13px]">
                           <a
                             href={getTelUri(c.secondaryPhone)}
-                            className="font-mono text-slate-700 dark:text-slate-300 hover:text-brand-green text-xs sm:text-[13px] font-semibold"
+                            className="font-mono text-slate-700 dark:text-slate-300 hover:text-brand-green dark:hover:text-emerald-400 text-xs sm:text-[13px] font-semibold"
                           >
                             {c.secondaryPhone}
                           </a>
                           <button
                             onClick={() => handleCopy(c.secondaryPhone!, `phone2-${c.id}`)}
-                            className="p-1 text-slate-400 hover:text-brand-green"
+                            className="p-1 text-slate-400 hover:text-brand-green dark:hover:text-emerald-400"
                             title="Скопіювати"
                           >
                             <Copy className="w-3.5 h-3.5" />
@@ -643,7 +656,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                             className="inline-flex items-center gap-1.5 text-[#229ED9] hover:underline font-semibold text-xs sm:text-[13px] cursor-pointer"
                           >
                             <Send className="w-3.5 h-3.5 shrink-0" />
-                            <span>{c.telegram.startsWith('@') ? c.telegram : '@' + c.telegram.replace('https://t.me/', '')}</span>
+                            <span>@{getTelegramHandle(c.telegram)}</span>
                             <ExternalLink className="w-3 h-3 opacity-60" />
                           </a>
                           <button
@@ -660,14 +673,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
                         <div className="flex items-center justify-between gap-1">
                           <a
                             href={`mailto:${c.email}`}
-                            className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-brand-green text-xs sm:text-[13px] truncate"
+                            className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400 hover:text-brand-green dark:hover:text-emerald-400 text-xs sm:text-[13px] truncate"
                           >
                             <Mail className="w-3.5 h-3.5 shrink-0 text-slate-400" />
                             <span className="truncate">{c.email}</span>
                           </a>
                           <button
                             onClick={() => handleCopy(c.email!, `mail-${c.id}`)}
-                            className="p-1 text-slate-400 hover:text-brand-green shrink-0"
+                            className="p-1 text-slate-400 hover:text-brand-green dark:hover:text-emerald-400 shrink-0"
                             title="Скопіювати Email"
                           >
                             <Copy className="w-3.5 h-3.5" />
@@ -817,7 +830,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                               alt={n.title}
                               className="w-full h-full max-h-60 sm:max-h-64 object-cover transition-transform duration-300 group-hover:scale-[1.02]"
                             />
-                            <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 text-white font-bold text-xs backdrop-blur-xs">
+                            <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2 text-white font-bold text-xs backdrop-blur-sm">
                               <ZoomIn className="w-4 h-4" />
                               <span>Переглянути фото</span>
                             </div>
@@ -835,7 +848,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                                   alt={`${n.title} ${idx + 1}`}
                                   className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
                                 />
-                                <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-xs">
+                                <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-sm">
                                   <ZoomIn className="w-4 h-4" />
                                 </div>
                               </div>
@@ -864,7 +877,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                                       <span className="text-[9px] uppercase tracking-wider opacity-80">фото</span>
                                     </div>
                                   ) : (
-                                    <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-xs">
+                                    <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white backdrop-blur-sm">
                                       <ZoomIn className="w-4 h-4" />
                                     </div>
                                   )}
@@ -904,12 +917,12 @@ export const NotesView: React.FC<NotesViewProps> = ({
                               title="Натисніть, щоб переглянути документ"
                             >
                               <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                                <div className="w-8 h-8 rounded-lg bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
+                                <div className="w-8 h-8 rounded-lg bg-brand-green/10 text-brand-green dark:text-emerald-400 flex items-center justify-center shrink-0">
                                   <FileText className="w-4 h-4" />
                                 </div>
                                 <div className="min-w-0 flex-1">
                                   <div
-                                    className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-brand-green transition-colors"
+                                    className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate group-hover:text-brand-green dark:group-hover:text-emerald-400 transition-colors"
                                     title={att.name}
                                   >
                                     {att.name}
@@ -921,7 +934,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
-                                  className="p-1.5 rounded-lg text-slate-400 group-hover:text-brand-green transition-colors"
+                                  className="p-1.5 rounded-lg text-slate-400 group-hover:text-brand-green dark:group-hover:text-emerald-400 transition-colors"
                                   title="Переглянути"
                                 >
                                   <Eye className="w-4 h-4" />
@@ -930,7 +943,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
                                   href={downloadHref}
                                   download={att.name}
                                   onClick={(e) => e.stopPropagation()}
-                                  className="p-1.5 rounded-lg text-slate-400 hover:text-brand-green hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors"
+                                  className="p-1.5 rounded-lg text-slate-400 hover:text-brand-green dark:hover:text-emerald-400 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors"
                                   title="Завантажити"
                                 >
                                   <Download className="w-4 h-4" />
@@ -960,9 +973,9 @@ export const NotesView: React.FC<NotesViewProps> = ({
                       {n.images && n.images.length > 0 && !n.content && (
                         <button
                           onClick={() => setLightboxData({ images: n.images!, currentIndex: 0, title: n.title })}
-                          className="px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 transition-all text-xs sm:text-[13px] bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-brand-green shadow-xs"
+                          className="px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 transition-all text-xs sm:text-[13px] bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-brand-green shadow-sm"
                         >
-                          <ZoomIn className="w-3.5 h-3.5 text-brand-green" />
+                          <ZoomIn className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" />
                           <span>Переглянути ({n.images.length})</span>
                         </button>
                       )}
@@ -972,8 +985,8 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           onClick={() => handleCopy(n.content, `note-${n.id}`)}
                           className={`px-3.5 py-2 rounded-xl font-bold flex items-center gap-1.5 transition-all text-xs sm:text-[13px] ${
                             isNoteCopied
-                              ? 'bg-emerald-600 text-white shadow-xs'
-                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-brand-green shadow-xs'
+                              ? 'bg-emerald-600 text-white shadow-sm'
+                              : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-brand-green shadow-sm'
                           }`}
                         >
                           {isNoteCopied ? (
@@ -1018,6 +1031,7 @@ export const NotesView: React.FC<NotesViewProps> = ({
         onClose={() => setIsNoteModalOpen(false)}
         noteToEdit={noteToEdit}
         groupId={groupId}
+        canModerate={canModerate}
         onSave={(n) => {
           if ('id' in n) {
             return onUpdateNote(n);

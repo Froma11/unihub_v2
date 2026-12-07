@@ -168,8 +168,8 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({ value, onCha
             onClick={() => handleQuickSet(0)}
             className={`px-2.5 py-1 rounded-lg font-semibold transition-all cursor-pointer ${
               value === todayStr
-                ? 'bg-brand-green text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-green'
+                ? 'bg-brand-green text-white shadow-sm'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-green dark:hover:text-emerald-400'
             }`}
           >
             Сьогодні
@@ -177,7 +177,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({ value, onCha
           <button
             type="button"
             onClick={() => handleQuickSet(1)}
-            className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-green font-semibold transition-all cursor-pointer"
+            className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-green dark:hover:text-emerald-400 font-semibold transition-all cursor-pointer"
           >
             Вчора
           </button>
@@ -195,7 +195,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({ value, onCha
         }`}
       >
         <div className="flex items-center gap-2.5">
-          <Calendar className="w-4 h-4 text-brand-green shrink-0" />
+          <Calendar className="w-4 h-4 text-brand-green dark:text-emerald-400 shrink-0" />
           <span className="font-semibold">{formattedSelected}</span>
         </div>
         <span className="text-xs text-slate-400 font-bold uppercase">Обрати ▾</span>
@@ -247,7 +247,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({ value, onCha
                 return (
                   <div
                     key={`prev-${index}`}
-                    className="h-8 flex items-center justify-center text-xs text-slate-300 dark:text-slate-600 select-none"
+                    className="h-8 flex items-center justify-center text-xs text-slate-300 dark:text-slate-400 select-none"
                   >
                     {item.day}
                   </div>
@@ -266,7 +266,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({ value, onCha
                     isSelected
                       ? 'bg-brand-green text-white font-bold shadow-md shadow-brand-green/30 scale-105'
                       : isToday
-                      ? 'ring-1.5 ring-brand-green text-brand-green dark:text-emerald-400 font-bold hover:bg-brand-green/15'
+                      ? 'ring-2 ring-brand-green text-brand-green dark:text-emerald-400 font-bold hover:bg-brand-green/15'
                       : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                 >
@@ -287,7 +287,7 @@ export const CustomDatePicker: React.FC<CustomDatePickerProps> = ({ value, onCha
                 onChange(todayStr);
                 setIsOpen(false);
               }}
-              className="text-brand-green font-bold hover:underline"
+              className="text-brand-green dark:text-emerald-400 font-bold hover:underline"
             >
               Вибрати сьогодні
             </button>

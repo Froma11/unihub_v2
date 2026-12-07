@@ -195,6 +195,38 @@ export async function demoRoutes(app: FastifyInstance) {
           updatedAt: Date.now() - 86400000,
         },
       ],
+      members: [
+        {
+          userId: 'demo-user-owner',
+          nickname: 'Олексій Шевченко',
+          avatarFrame: 'emerald',
+          role: 'owner',
+          groupTitle: 'Староста групи',
+          selectedSubgroupId: 'sub-1',
+          lastSeenAt: Date.now() - 20_000,
+          stats: { totalSeconds: 18400, classesVisited: 42 },
+        },
+        {
+          userId: 'demo-user-mod',
+          nickname: 'Марія Коваленко',
+          avatarFrame: 'indigo',
+          role: 'moderator',
+          groupTitle: 'Модератор розкладу',
+          selectedSubgroupId: 'sub-2',
+          lastSeenAt: Date.now() - 95_000,
+          stats: { totalSeconds: 12100, classesVisited: 31 },
+        },
+        {
+          userId: 'demo-user-student',
+          nickname: 'Андрій Мельник',
+          avatarFrame: 'none',
+          role: 'member',
+          groupTitle: 'Студент',
+          selectedSubgroupId: 'sub-1',
+          lastSeenAt: Date.now() - 480_000,
+          stats: { totalSeconds: 6400, classesVisited: 19 },
+        },
+      ],
       alerts: getRegionAlertStatus('м. Київ'),
     };
   });

@@ -34,7 +34,7 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
       zIndexClass="z-[150]"
       ariaLabel={title}
     >
-      <div className="p-6 sm:p-7 space-y-5">
+      <div className="p-6 sm:p-7 space-y-5 overflow-y-auto custom-scrollbar flex-1">
         {/* Close Button */}
         <button
           type="button"
@@ -65,37 +65,37 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
         </p>
 
         {/* Where and How instructions */}
-        <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-800 p-4 space-y-3 text-xs">
+        <div className="rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 p-4 space-y-3 text-xs">
           <div className="flex items-center gap-1.5 font-bold text-slate-800 dark:text-slate-200 text-xs">
-            <ShieldCheck className="w-3.5 h-3.5 text-brand-green" />
-            <span>Де і як створити профіль:</span>
+            <ShieldCheck className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" />
+            <span>Як отримати повний доступ:</span>
           </div>
 
           <div className="space-y-2 text-slate-600 dark:text-slate-300">
             <div className="flex items-start gap-2.5">
-              <span className="w-5 h-5 rounded-full bg-brand-green/15 text-brand-green font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+              <span className="w-5 h-5 rounded-full bg-brand-green/15 text-brand-green dark:text-emerald-400 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                 1
               </span>
               <div>
-                <strong>Де:</strong> Відкрийте вкладку <strong>«Профіль»</strong> (або перейдіть у <strong>«Налаштування»</strong>).
+                Натисніть кнопку входу нижче, щоб перейти на сторінку авторизації <strong>UniHub v2</strong>.
               </div>
             </div>
 
             <div className="flex items-start gap-2.5">
-              <span className="w-5 h-5 rounded-full bg-brand-green/15 text-brand-green font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+              <span className="w-5 h-5 rounded-full bg-brand-green/15 text-brand-green dark:text-emerald-400 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                 2
               </span>
               <div>
-                <strong>Як:</strong> Введіть свій нікнейм та встановіть особистий 4-значний PIN-код.
+                Увійдіть за 10 секунд через <strong>Google</strong>, <strong>Telegram</strong> або створіть акаунт за <strong>Email</strong>.
               </div>
             </div>
 
             <div className="flex items-start gap-2.5">
-              <span className="w-5 h-5 rounded-full bg-brand-green/15 text-brand-green font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
+              <span className="w-5 h-5 rounded-full bg-brand-green/15 text-brand-green dark:text-emerald-400 font-bold text-[10px] flex items-center justify-center shrink-0 mt-0.5">
                 3
               </span>
               <div>
-                Натисніть <strong>«Зареєструватися»</strong> (або <strong>«Увійти»</strong>, якщо профіль уже створено).
+                Після входу ви зможете створити простір своєї групи або приєднатися за кодом запрошення.
               </div>
             </div>
           </div>
@@ -109,7 +109,7 @@ export const AuthRequiredModal: React.FC<AuthRequiredModalProps> = ({
             className="w-full sm:flex-1 py-2.5 px-4 rounded-xl bg-brand-green hover:bg-emerald-600 text-white font-bold text-xs transition-all shadow-md shadow-brand-green/20 flex items-center justify-center gap-2 cursor-pointer active:scale-95"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Перейти до Профілю</span>
+            <span>Увійти або зареєструватися</span>
             <ArrowRight className="w-3.5 h-3.5 ml-0.5" />
           </button>
 

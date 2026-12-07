@@ -65,7 +65,7 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-xs border select-none active:scale-95 shrink-0 ${
+        className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm border select-none active:scale-95 shrink-0 ${
           isAlert
             ? 'bg-red-500/15 hover:bg-red-500/25 border-red-500/40 text-red-600 dark:text-red-400 ring-2 ring-red-500/20 animate-pulse-subtle'
             : 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/25 text-emerald-700 dark:text-emerald-400'
@@ -107,7 +107,7 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
           {/* Header */}
           <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
             <div className="flex items-start gap-2 min-w-0">
-              <MapPin className="w-4 h-4 text-brand-green shrink-0 mt-0.5" />
+              <MapPin className="w-4 h-4 text-brand-green dark:text-emerald-400 shrink-0 mt-0.5" />
               <div className="min-w-0">
                 <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
                   Повітряна тривога
@@ -149,8 +149,8 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
           </div>
 
           {/* District Precision Note */}
-          <div className="mt-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed flex items-start gap-2">
-            <Info className="w-3.5 h-3.5 text-brand-green shrink-0 mt-0.5" />
+          <div className="mt-3 p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/80 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed flex items-start gap-2">
+            <Info className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400 shrink-0 mt-0.5" />
             <span>
               {districtName
                 ? <>Моніторинг по місту/району: <strong>{cityName}</strong> ({districtName}).</>
@@ -187,7 +187,7 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
                 <button
                   onClick={() => refetch()}
                   disabled={isLoading}
-                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-brand-green disabled:opacity-50 transition-all"
+                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-brand-green dark:text-emerald-400 disabled:opacity-50 transition-all"
                   title="Оновити зараз"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
@@ -226,7 +226,7 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
               href="https://alerts.in.ua/"
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-brand-green hover:underline font-semibold"
+              className="inline-flex items-center gap-1.5 text-brand-green dark:text-emerald-400 hover:underline font-semibold"
             >
               <span>Офіційна онлайн-мапа</span>
               <ExternalLink className="w-3 h-3" />

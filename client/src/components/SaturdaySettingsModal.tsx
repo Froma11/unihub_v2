@@ -13,9 +13,10 @@ interface SaturdaySettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
   saturdayConfig: SaturdayConfig;
-  onUpdateConfig: (updates: Partial<SaturdayConfig>) => void;
+  onUpdateConfig: (updates: Partial<SaturdayConfig>) => void | Promise<unknown>;
   effectiveDate: Date;
   currentWeekType: 'num' | 'denom';
+  readOnly?: boolean;
 }
 
 export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
@@ -25,12 +26,14 @@ export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
   onUpdateConfig,
   effectiveDate,
   currentWeekType,
+  readOnly = false,
 }) => {
   const [enabled, setEnabled] = useState(saturdayConfig.enabled);
   const [mode, setMode] = useState<'own' | 'duplicate'>(saturdayConfig.mode || 'own');
   const [overrideDay, setOverrideDay] = useState<DayOfWeek | 'auto' | 'off'>(
     saturdayConfig.overrideDay || 'auto'
   );
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -51,13 +54,23 @@ export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
   nextSaturdayDate.setDate(effectiveDate.getDate() + daysUntilNextSat);
   const nextAutoDay = getSaturdayMappedDay(nextSaturdayDate, 'auto');
 
-  const handleSave = () => {
-    onUpdateConfig({
-      enabled,
-      mode,
-      overrideDay,
-    });
-    onClose();
+  const handleSave = async () => {
+    if (readOnly) return;
+    setSaving(true);
+    try {
+      await Promise.resolve(
+        onUpdateConfig({
+          enabled,
+          mode,
+          overrideDay,
+        })
+      );
+      onClose();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Не вдалося зберегти налаштування суботи');
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -65,9 +78,9 @@ export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       maxWidthClass="max-w-lg"
-      className="p-4 sm:p-6 overflow-y-auto custom-scrollbar flex flex-col justify-between"
       ariaLabel="Навчання по суботах"
     >
+      <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar flex-1 flex flex-col justify-between">
       <div>
         {/* Header */}
         <div
@@ -110,7 +123,7 @@ export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
             <button
               type="button"
               onClick={() => setEnabled(!enabled)}
-              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden ${
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
                 enabled ? 'bg-amber-500' : 'bg-slate-300 dark:bg-slate-700'
               }`}
             >
@@ -142,7 +155,7 @@ export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
                 >
                   <CalendarDays
                     className={`w-4 h-4 shrink-0 mt-0.5 ${
-                      mode === 'own' ? 'text-brand-green' : 'text-slate-400'
+                      mode === 'own' ? 'text-brand-green dark:text-emerald-400' : 'text-slate-400'
                     }`}
                   />
                   <div>
@@ -258,7 +271,7 @@ export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
                   <select
                     value={overrideDay}
                     onChange={(e) => setOverrideDay(e.target.value as DayOfWeek | 'auto' | 'off')}
-                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-hidden focus:ring-2 focus:ring-amber-500/40"
+                    className="w-full px-3.5 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/40"
                   >
                     <option value="auto">
                       Автоматично за циклом (Зараз: {getMappedDayUkrainianLabel(currentAutoDay)})
@@ -277,7 +290,7 @@ export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
         )}
 
         {/* Info Card */}
-        <div className="mt-5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2.5">
+        <div className="mt-5 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-700/80 text-[11px] text-slate-500 dark:text-slate-400 flex items-start gap-2.5">
           <Info className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
           <p className="leading-relaxed">
             Коли суботнє навчання завершиться, просто вимкніть верхній перемикач — розклад автоматично повернеться до звичного 5-денного формату (Пн–Пт).
@@ -287,21 +300,30 @@ export const SaturdaySettingsModal: React.FC<SaturdaySettingsModalProps> = ({
 
       {/* Footer Actions */}
       <div className="pt-4 mt-5 border-t border-slate-200 dark:border-slate-800 flex items-center justify-end gap-2.5">
+        {readOnly && (
+          <span className="mr-auto text-[11px] text-slate-400">
+            Тільки перегляд (змінювати можуть модератори та власник)
+          </span>
+        )}
         <button
           type="button"
           onClick={onClose}
           className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
-          Скасувати
+          {readOnly ? 'Закрити' : 'Скасувати'}
         </button>
-        <button
-          type="button"
-          onClick={handleSave}
-          className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold transition-all shadow-lg shadow-amber-500/25 flex items-center gap-1.5 cursor-pointer"
-        >
-          <Check className="w-4 h-4" />
-          <span>Зберегти налаштування</span>
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            disabled={saving}
+            onClick={() => void handleSave()}
+            className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-xs font-bold transition-all shadow-lg shadow-amber-500/25 flex items-center gap-1.5 cursor-pointer"
+          >
+            <Check className="w-4 h-4" />
+            <span>{saving ? 'Збереження...' : 'Зберегти налаштування'}</span>
+          </button>
+        )}
+      </div>
       </div>
     </BottomSheetModal>
   );

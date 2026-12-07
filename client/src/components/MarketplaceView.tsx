@@ -17,7 +17,8 @@ import {
   RotateCcw,
   ChevronDown,
   ChevronUp,
-  ArrowUpRight
+  ArrowUpRight,
+  Edit3
 } from 'lucide-react';
 import { MarketplaceItem, MarketplaceItemType, MarketplaceWorkType, MarketplaceStatus, SubjectItem } from '../types';
 import { AuthRequiredModal } from './AuthRequiredModal';
@@ -29,13 +30,14 @@ interface MarketplaceViewProps {
   schedule?: SubjectItem[];
   currentUserId?: string;
   currentUserNickname?: string;
+  currentUserTelegram?: string;
   isRegistered?: boolean;
   onNavigateProfile?: () => void;
   isAdmin?: boolean;
-  onCreateListing: (listing: Omit<MarketplaceItem, 'id' | 'createdAt' | 'status'>) => void;
-  onUpdateListing: (id: string, updates: Partial<MarketplaceItem>) => void;
-  onDeleteListing: (id: string) => void;
-  onToggleStatus: (id: string, newStatus?: MarketplaceStatus) => void;
+  onCreateListing: (listing: Omit<MarketplaceItem, 'id' | 'createdAt' | 'status'>) => void | Promise<unknown>;
+  onUpdateListing: (id: string, updates: Partial<MarketplaceItem>) => void | Promise<unknown>;
+  onDeleteListing: (id: string) => void | Promise<unknown>;
+  onToggleStatus: (id: string, newStatus?: MarketplaceStatus) => void | Promise<unknown>;
 }
 
 const WORK_TYPES: { key: MarketplaceWorkType; label: string; icon: string }[] = [
@@ -77,6 +79,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   schedule = [],
   currentUserId = 'anon',
   currentUserNickname = 'Студент',
+  currentUserTelegram = '',
   isRegistered = false,
   onNavigateProfile,
   isAdmin = false,
@@ -95,6 +98,9 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
 
   // Modal state
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [editingListing, setEditingListing] = useState<MarketplaceItem | null>(null);
+  const [isSubmittingListing, setIsSubmittingListing] = useState(false);
+  const [listingError, setListingError] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [viewingDetailItem, setViewingDetailItem] = useState<MarketplaceItem | null>(null);
   const [copiedTgId, setCopiedTgId] = useState<string | null>(null);
@@ -115,10 +121,10 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
   const [formDeadline, setFormDeadline] = useState('');
   const [formTelegram, setFormTelegram] = useState(() => {
     try {
-      return localStorage.getItem('unihub_last_telegram_handle') || '';
-    } catch {
-      return '';
-    }
+      const saved = localStorage.getItem('unihub_last_telegram_handle') || '';
+      if (saved && saved !== 'unknown') return saved;
+    } catch {}
+    return currentUserTelegram ? currentUserTelegram.replace(/^@+/, '') : '';
   });
   const [formIsAnonymous, setFormIsAnonymous] = useState(false);
 
@@ -222,7 +228,59 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
     openTelegramChat(tg, `Привіт! Пишу з UniHub щодо оголошення: "${title}"`);
   };
 
-  const handleCreateSubmit = (e: React.FormEvent) => {
+  const isListingOwner = (item: MarketplaceItem) =>
+    Boolean(item.isMine || (currentUserId && item.authorId && item.authorId === currentUserId));
+
+  const getListingAuthorDisplay = (item: MarketplaceItem) =>
+    item.isAnonymous ? 'Анонімний студент' : item.authorName || 'Студент';
+
+  const hasValidTelegram = (tg?: string) => {
+    const clean = (tg || '').trim().replace(/^@+/, '');
+    return Boolean(clean && clean !== 'unknown');
+  };
+
+  const handleOpenCreateModal = () => {
+    setEditingListing(null);
+    setListingError(null);
+    setFormType('order');
+    setFormTitle('');
+    setFormSubjects([]);
+    setCustomSubjectInput('');
+    setFormWorkType('lab');
+    setFormDescription('');
+    setFormPrice('');
+    setFormIsNegotiable(true);
+    setFormDeadline('');
+    if (!formTelegram && currentUserTelegram) {
+      setFormTelegram(currentUserTelegram.replace(/^@+/, ''));
+    }
+    setFormIsAnonymous(false);
+    setIsCreateModalOpen(true);
+  };
+
+  const handleOpenEditModal = (item: MarketplaceItem) => {
+    setEditingListing(item);
+    setListingError(null);
+    setFormType(item.type);
+    setFormTitle(item.title);
+    setFormSubjects(item.subjects?.length ? [...item.subjects] : item.subject ? [item.subject] : []);
+    setCustomSubjectInput('');
+    setFormWorkType(item.workType);
+    setFormDescription(item.description);
+    setFormPrice(item.price || '');
+    setFormIsNegotiable(Boolean(item.isNegotiable));
+    setFormDeadline(item.deadline || '');
+    setFormTelegram(
+      hasValidTelegram(item.telegramUsername)
+        ? item.telegramUsername.replace(/^@+/, '')
+        : currentUserTelegram?.replace(/^@+/, '') || ''
+    );
+    setFormIsAnonymous(Boolean(item.isAnonymous));
+    setViewingDetailItem(null);
+    setIsCreateModalOpen(true);
+  };
+
+  const handleCreateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formTitle.trim() || !formDescription.trim()) return;
 
@@ -244,34 +302,53 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
       }
     } catch {}
 
-    onCreateListing({
-      type: formType,
-      title: formTitle.trim(),
-      subjects: finalSubjects,
-      subject: finalSubjects[0],
-      workType: formWorkType,
-      description: formDescription.trim(),
-      price: formPrice.trim() || (formIsNegotiable ? 'Договірна' : undefined),
-      isNegotiable: formIsNegotiable,
-      deadline: formDeadline.trim() || undefined,
-      telegramUsername: cleanTg || 'unknown',
-      authorName: formIsAnonymous ? 'Анонімно' : currentUserNickname || 'Студент',
-      authorId: currentUserId,
-      isAnonymous: formIsAnonymous,
-    });
+    setIsSubmittingListing(true);
+    setListingError(null);
+    try {
+      const payload = {
+        type: formType,
+        title: formTitle.trim(),
+        subjects: finalSubjects,
+        subject: finalSubjects[0],
+        workType: formWorkType,
+        description: formDescription.trim(),
+        price: formPrice.trim() || (formIsNegotiable ? 'Договірна' : undefined),
+        isNegotiable: formIsNegotiable,
+        deadline: formDeadline.trim() || undefined,
+        telegramUsername: cleanTg,
+        isAnonymous: formIsAnonymous,
+      };
 
-    // Reset form
-    setFormTitle('');
-    setFormDescription('');
-    setFormPrice('');
-    setFormDeadline('');
-    setFormSubjects([]);
-    setCustomSubjectInput('');
-    setIsCreateModalOpen(false);
+      if (editingListing) {
+        await Promise.resolve(onUpdateListing(editingListing.id, payload));
+      } else {
+        await Promise.resolve(
+          onCreateListing({
+            ...payload,
+            authorName: formIsAnonymous ? 'Анонімний студент' : currentUserNickname || 'Студент',
+            authorId: currentUserId,
+          })
+        );
+      }
+
+      // Reset form
+      setEditingListing(null);
+      setFormTitle('');
+      setFormDescription('');
+      setFormPrice('');
+      setFormDeadline('');
+      setFormSubjects([]);
+      setCustomSubjectInput('');
+      setIsCreateModalOpen(false);
+    } catch (err) {
+      setListingError(err instanceof Error ? err.message : 'Не вдалося зберегти оголошення');
+    } finally {
+      setIsSubmittingListing(false);
+    }
   };
 
   return (
-    <div className="space-y-6 animate-fade-in pb-12">
+    <div className="space-y-6 animate-fade-in pb-4">
       {/* Header Banner */}
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-card relative overflow-hidden">
         {/* Decorative background glow */}
@@ -281,7 +358,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2 flex-wrap">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-lightGreen dark:bg-emerald-950/40 text-brand-green text-xs font-extrabold uppercase tracking-wider">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-brand-lightGreen dark:bg-emerald-950/40 text-brand-green dark:text-emerald-400 text-xs font-extrabold uppercase tracking-wider">
                 <ShoppingBag className="w-4 h-4" />
                 <span>Студентська біржа</span>
               </div>
@@ -298,15 +375,15 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
           {/* Quick Metrics & Main CTA */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
             <div className="grid grid-cols-3 gap-2 w-full sm:w-auto">
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/80 text-center">
                 <div className="text-base font-black text-amber-600 dark:text-amber-400">🙋‍♂️ {orderCount}</div>
                 <div className="text-[10px] text-slate-400 font-medium">Шукають</div>
               </div>
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/80 text-center">
                 <div className="text-base font-black text-emerald-600 dark:text-emerald-400">💼 {offerCount}</div>
                 <div className="text-[10px] text-slate-400 font-medium">Послуг</div>
               </div>
-              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/80 text-center">
                 <div className="text-base font-black text-slate-600 dark:text-slate-400">✓ {completedCount}</div>
                 <div className="text-[10px] text-slate-400 font-medium">Закрито</div>
               </div>
@@ -319,7 +396,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   setIsAuthModalOpen(true);
                   return;
                 }
-                setIsCreateModalOpen(true);
+                handleOpenCreateModal();
               }}
               className="px-5 py-3.5 rounded-2xl bg-brand-green hover:bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-brand-green/20 transition-all cursor-pointer active:scale-95 w-full sm:w-auto shrink-0"
             >
@@ -339,12 +416,12 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 onClick={() => setSelectedType('all')}
                 className={`h-9 px-3 sm:px-3.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                   selectedType === 'all'
-                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                    ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 <span>Всі</span>
-                <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
                   selectedType === 'all'
                     ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
                     : 'bg-black/5 dark:bg-white/10 text-slate-500'
@@ -358,12 +435,12 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 onClick={() => setSelectedType('order')}
                 className={`h-9 px-3 sm:px-3.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                   selectedType === 'order'
-                    ? 'bg-amber-500 text-white shadow-xs'
+                    ? 'bg-amber-500 text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 <span>🙋‍♂️ Шукають<span className="hidden sm:inline"> допомогу</span></span>
-                <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
                   selectedType === 'order'
                     ? 'bg-white/20 text-white'
                     : 'bg-black/5 dark:bg-white/10 text-slate-500'
@@ -377,12 +454,12 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 onClick={() => setSelectedType('offer')}
                 className={`h-9 px-3 sm:px-3.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                   selectedType === 'offer'
-                    ? 'bg-emerald-500 text-white shadow-xs'
+                    ? 'bg-emerald-500 text-white shadow-sm'
                     : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
                 }`}
               >
                 <span>💼 <span className="sm:hidden">Послуги</span><span className="hidden sm:inline">Пропонують послуги</span></span>
-                <span className={`px-1.5 py-0.2 rounded-md text-[10px] font-mono ${
+                <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-mono ${
                   selectedType === 'offer'
                     ? 'bg-white/20 text-white'
                     : 'bg-black/5 dark:bg-white/10 text-slate-500'
@@ -398,7 +475,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 type="checkbox"
                 checked={!showOnlyOpen}
                 onChange={(e) => setShowOnlyOpen(!e.target.checked)}
-                className="rounded text-brand-green focus:ring-0"
+                className="rounded text-brand-green dark:text-emerald-400 focus:ring-0"
               />
               <span>Показувати виконані / закриті</span>
             </label>
@@ -462,11 +539,10 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
       {filteredItems.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
           {filteredItems.map(item => {
-            const isAuthor = Boolean(
-              (currentUserId && item.authorId && item.authorId === currentUserId) ||
-              (isRegistered && currentUserNickname && item.authorName && item.authorName === currentUserNickname && !item.authorName.includes('Студент'))
-            );
+            const isAuthor = isListingOwner(item);
+            const authorLabel = getListingAuthorDisplay(item);
             const isCompleted = item.status === 'completed';
+            const isInProgress = item.status === 'in_progress';
             const workTypeObj = WORK_TYPES.find(w => w.key === item.workType) || WORK_TYPES[0];
             const subjectsList = (item.subjects && item.subjects.length > 0)
               ? item.subjects
@@ -526,7 +602,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     {/* Right: Author Highlight Badge + Status */}
                     <div className="flex items-center gap-2 shrink-0">
                       {isAuthor && (
-                        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-[10px] tracking-wide shadow-xs flex items-center gap-1 animate-pulse-subtle">
+                        <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-[10px] tracking-wide shadow-sm flex items-center gap-1 animate-pulse-subtle">
                           <Award className="w-3 h-3" />
                           <span>Ваше</span>
                         </span>
@@ -537,6 +613,10 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                           <Check className="w-3 h-3 text-emerald-500" />
                           <span>Виконано</span>
                         </span>
+                      ) : isInProgress ? (
+                        <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 text-[10px] font-bold">
+                          У роботі
+                        </span>
                       ) : (
                         <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 ring-4 ring-emerald-500/20" title="Активне оголошення" />
                       )}
@@ -545,7 +625,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
 
                   {/* Compact Subject Badge(s) */}
                   <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 text-xs font-bold shadow-2xs">
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 text-xs font-bold shadow-sm">
                       <BookOpen className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                       <span className="truncate max-w-[200px]">{subjectsList[0]}</span>
                     </span>
@@ -583,12 +663,12 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 <div className="pt-3 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-3 relative z-10">
                   {/* Author + Relative/Short Timestamp */}
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-extrabold text-[11px] flex items-center justify-center shrink-0 shadow-2xs">
-                      {item.authorName[0]?.toUpperCase() || 'С'}
+                    <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-extrabold text-[11px] flex items-center justify-center shrink-0 shadow-sm">
+                      {authorLabel[0]?.toUpperCase() || 'С'}
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate flex items-center gap-1.5">
-                        <span>{item.authorName}</span>
+                        <span>{authorLabel}</span>
                       </div>
                       <div className="text-[10px] text-slate-400 font-medium">
                         {formatShortDateTime(item.createdAt)}
@@ -598,19 +678,21 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
 
                   {/* Quick Telegram Button & Details Link */}
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleOpenTelegram(item.telegramUsername, item.title);
-                      }}
-                      className="p-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500 text-sky-600 dark:text-sky-400 hover:text-white transition-all cursor-pointer"
-                      title={`Написати @${item.telegramUsername.replace(/^@+/, '')} в Telegram`}
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                    </button>
+                    {hasValidTelegram(item.telegramUsername) && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenTelegram(item.telegramUsername, item.title);
+                        }}
+                        className="p-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500 text-sky-600 dark:text-sky-400 hover:text-white transition-all cursor-pointer"
+                        title={`Написати @${item.telegramUsername.replace(/^@+/, '')} в Telegram`}
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                      </button>
+                    )}
 
-                    <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 group-hover:bg-brand-green group-hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-bold transition-all shadow-2xs">
+                    <div className="flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 group-hover:bg-brand-green group-hover:text-white text-slate-600 dark:text-slate-300 text-[11px] font-bold transition-all shadow-sm">
                       <span>Деталі</span>
                       <ArrowUpRight className="w-3 h-3 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                     </div>
@@ -649,35 +731,48 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
         </div>
       )}
 
-      {/* Create Listing Modal */}
+      {/* Create / Edit Listing Modal */}
       <BottomSheetModal
         isOpen={isCreateModalOpen}
-        onClose={() => setIsCreateModalOpen(false)}
+        onClose={() => {
+          setEditingListing(null);
+          setListingError(null);
+          setIsCreateModalOpen(false);
+        }}
         maxWidthClass="max-w-xl"
         zIndexClass="z-[140]"
-        ariaLabel="Нове оголошення на біржі"
+        ariaLabel={editingListing ? 'Редагувати оголошення' : 'Нове оголошення на біржі'}
       >
         <div className="p-5 sm:p-6 space-y-4 max-h-[85vh] overflow-y-auto">
           {/* Modal Header */}
           <div data-sheet-header="true" className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3 select-none">
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-xl bg-brand-green/10 text-brand-green flex items-center justify-center">
+              <div className="w-8 h-8 rounded-xl bg-brand-green/10 text-brand-green dark:text-emerald-400 flex items-center justify-center">
                 <ShoppingBag className="w-4 h-4" />
               </div>
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Нове оголошення на біржі
+                {editingListing ? 'Редагувати оголошення' : 'Нове оголошення на біржі'}
               </h3>
             </div>
             <button
               type="button"
-              onClick={() => setIsCreateModalOpen(false)}
+              onClick={() => {
+                setEditingListing(null);
+                setListingError(null);
+                setIsCreateModalOpen(false);
+              }}
               className="p-1.5 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          <form onSubmit={handleCreateSubmit} className="space-y-3.5">
+          <form onSubmit={(e) => void handleCreateSubmit(e)} className="space-y-3.5">
+              {listingError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 text-xs font-bold">
+                  {listingError}
+                </div>
+              )}
               {/* Type Switcher (Compact Segmented Buttons) */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -689,7 +784,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     onClick={() => setFormType('order')}
                     className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                       formType === 'order'
-                        ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 font-extrabold shadow-xs'
+                        ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 font-extrabold shadow-sm'
                         : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -705,7 +800,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     onClick={() => setFormType('offer')}
                     className={`p-2.5 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                       formType === 'offer'
-                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-extrabold shadow-xs'
+                        ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-extrabold shadow-sm'
                         : 'border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800/40 text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -739,7 +834,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                     Предмети / Дисципліни
                   </label>
-                  <span className="text-[10px] font-bold text-brand-green">
+                  <span className="text-[10px] font-bold text-brand-green dark:text-emerald-400">
                     {formSubjects.length > 0 ? `Обрано: ${formSubjects.length}` : 'Можна обрати декілька'}
                   </span>
                 </div>
@@ -748,7 +843,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 <button
                   type="button"
                   onClick={() => setIsSubjectsAccordionOpen(prev => !prev)}
-                  className="w-full px-3.5 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-brand-green/60 dark:hover:border-brand-green/60 flex items-center justify-between gap-2 text-xs font-bold transition-all cursor-pointer group shadow-2xs"
+                  className="w-full px-3.5 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 hover:border-brand-green/60 dark:hover:border-brand-green/60 flex items-center justify-between gap-2 text-xs font-bold transition-all cursor-pointer group shadow-sm"
                 >
                   <div className="flex items-center gap-2 min-w-0">
                     <BookOpen className="w-4 h-4 text-blue-500 shrink-0" />
@@ -763,7 +858,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                       {isSubjectsAccordionOpen ? 'Згорнути' : 'Розгорнути'}
                     </span>
                     {isSubjectsAccordionOpen ? (
-                      <ChevronUp className="w-4 h-4 text-brand-green" />
+                      <ChevronUp className="w-4 h-4 text-brand-green dark:text-emerald-400" />
                     ) : (
                       <ChevronDown className="w-4 h-4" />
                     )}
@@ -796,7 +891,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                             onClick={() => handleToggleFormSubject(subj)}
                             className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all flex items-center justify-start text-left gap-1.5 cursor-pointer select-none ${
                               isSelected
-                                ? 'bg-blue-600 text-white shadow-xs'
+                                ? 'bg-blue-600 text-white shadow-sm'
                                 : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
                             }`}
                           >
@@ -837,7 +932,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setIsSubjectsAccordionOpen(false)}
-                        className="text-[11px] font-bold text-brand-green hover:underline cursor-pointer"
+                        className="text-[11px] font-bold text-brand-green dark:text-emerald-400 hover:underline cursor-pointer"
                       >
                         ✓ Готово (згорнути список)
                       </button>
@@ -893,7 +988,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                         type="checkbox"
                         checked={formIsNegotiable}
                         onChange={(e) => setFormIsNegotiable(e.target.checked)}
-                        className="rounded text-brand-green focus:ring-0"
+                        className="rounded text-brand-green dark:text-emerald-400 focus:ring-0"
                       />
                       <span>Договірна</span>
                     </label>
@@ -940,7 +1035,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
               {/* Telegram Username */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Ваш Telegram для зв'язку <span className="text-rose-500">*</span>
+                  Ваш Telegram для зв&apos;язку
                 </label>
                 <div className="relative">
                   <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 font-bold text-xs">@</span>
@@ -950,7 +1045,6 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     onChange={(e) => setFormTelegram(e.target.value)}
                     placeholder="username"
                     className="w-full pl-8 pr-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-brand-green font-mono"
-                    required
                   />
                 </div>
                 <p className="text-[10px] text-slate-400 mt-0.5">
@@ -965,7 +1059,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     type="checkbox"
                     checked={formIsAnonymous}
                     onChange={(e) => setFormIsAnonymous(e.target.checked)}
-                    className="rounded text-brand-green focus:ring-0"
+                    className="rounded text-brand-green dark:text-emerald-400 focus:ring-0"
                   />
                   <span>Опублікувати анонімно (ваше ім'я в системі буде приховано)</span>
                 </label>
@@ -982,9 +1076,14 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-brand-green hover:bg-emerald-600 text-white font-extrabold text-xs transition-all shadow-md shadow-brand-green/20 cursor-pointer active:scale-95"
+                  disabled={isSubmittingListing}
+                  className="px-5 py-2.5 rounded-xl bg-brand-green hover:bg-emerald-600 disabled:opacity-50 text-white font-extrabold text-xs transition-all shadow-md shadow-brand-green/20 cursor-pointer active:scale-95"
                 >
-                  Опублікувати оголошення
+                  {isSubmittingListing
+                    ? 'Збереження...'
+                    : editingListing
+                      ? 'Зберегти зміни'
+                      : 'Опублікувати оголошення'}
                 </button>
               </div>
             </form>
@@ -1025,11 +1124,8 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                   );
                 })()}
 
-                {Boolean(
-                  (currentUserId && viewingDetailItem.authorId && viewingDetailItem.authorId === currentUserId) ||
-                  (isRegistered && currentUserNickname && viewingDetailItem.authorName && viewingDetailItem.authorName === currentUserNickname && !viewingDetailItem.authorName.includes('Студент'))
-                ) && (
-                  <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-[11px] tracking-wide shadow-xs flex items-center gap-1">
+                {isListingOwner(viewingDetailItem) && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-extrabold text-[11px] tracking-wide shadow-sm flex items-center gap-1">
                     <Award className="w-3.5 h-3.5" />
                     <span>Ваше оголошення</span>
                   </span>
@@ -1056,6 +1152,11 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                     <Check className="w-3.5 h-3.5 text-emerald-500" />
                     <span>Виконано</span>
                   </span>
+                ) : viewingDetailItem.status === 'in_progress' ? (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-300 text-xs font-extrabold border border-amber-200 dark:border-amber-800/60 shrink-0">
+                    <span className="w-2 h-2 rounded-full bg-amber-500" />
+                    <span>У роботі</span>
+                  </span>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 dark:text-emerald-400 text-xs font-extrabold border border-emerald-200 dark:border-emerald-800/60 shrink-0">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
@@ -1072,7 +1173,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 ).map((subj, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 text-xs font-black shadow-2xs"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200/80 dark:border-blue-800/60 text-xs font-black shadow-sm"
                   >
                     <BookOpen className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                     <span>{subj}</span>
@@ -1093,7 +1194,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                 </div>
               </div>
 
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 space-y-1">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/80 space-y-1">
                 <div className="text-[10px] font-extrabold text-slate-500 dark:text-slate-400 uppercase tracking-wider flex items-center gap-1">
                   <Clock className="w-3 h-3" />
                   <span>Термін (дедлайн)</span>
@@ -1109,20 +1210,20 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
               <div className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                 Опис завдання / умов:
               </div>
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line font-sans">
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/80 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed whitespace-pre-line font-sans">
                 {viewingDetailItem.description}
               </div>
             </div>
 
             {/* Author info & Exact Timestamp */}
-            <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800">
+            <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/80">
               <div className="flex items-center gap-3 min-w-0">
-                <div className="w-10 h-10 rounded-full bg-brand-green/15 text-brand-green font-black text-sm flex items-center justify-center shrink-0">
-                  {viewingDetailItem.authorName[0]?.toUpperCase() || 'С'}
+                <div className="w-10 h-10 rounded-full bg-brand-green/15 text-brand-green dark:text-emerald-400 font-black text-sm flex items-center justify-center shrink-0">
+                  {getListingAuthorDisplay(viewingDetailItem)[0]?.toUpperCase() || 'С'}
                 </div>
                 <div className="min-w-0">
                   <div className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white truncate">
-                    {viewingDetailItem.authorName}
+                    {getListingAuthorDisplay(viewingDetailItem)}
                   </div>
                   <div className="text-[11px] text-slate-400 flex items-center gap-1 mt-0.5">
                     <Clock className="w-3 h-3 text-slate-400 shrink-0" />
@@ -1133,93 +1234,111 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
             </div>
 
             {/* Direct Telegram Action */}
-            <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => handleOpenTelegram(viewingDetailItem.telegramUsername, viewingDetailItem.title)}
-                className="flex-1 py-3 px-4 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-500/20 active:scale-98 cursor-pointer"
-              >
-                <Send className="w-4 h-4" />
-                <span>Написати в Telegram (@{viewingDetailItem.telegramUsername.replace(/^@+/, '')})</span>
-              </button>
+            {hasValidTelegram(viewingDetailItem.telegramUsername) ? (
+              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleOpenTelegram(viewingDetailItem.telegramUsername, viewingDetailItem.title)}
+                  className="flex-1 py-3 px-4 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-md shadow-sky-500/20 active:scale-[0.98] cursor-pointer"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>Написати в Telegram (@{viewingDetailItem.telegramUsername.replace(/^@+/, '')})</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={(e) => handleCopyTelegram(e, viewingDetailItem.telegramUsername, viewingDetailItem.id)}
-                className="py-3 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-                title="Скопіювати юзернейм"
-              >
-                {copiedTgId === viewingDetailItem.id ? (
-                  <>
-                    <Check className="w-4 h-4 text-emerald-500" />
-                    <span className="text-emerald-500 font-bold">Скопійовано!</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="w-4 h-4 text-slate-400" />
-                    <span>Скопіювати</span>
-                  </>
-                )}
-              </button>
-            </div>
+                <button
+                  type="button"
+                  onClick={(e) => handleCopyTelegram(e, viewingDetailItem.telegramUsername, viewingDetailItem.id)}
+                  className="py-3 px-4 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  title="Скопіювати юзернейм"
+                >
+                  {copiedTgId === viewingDetailItem.id ? (
+                    <>
+                      <Check className="w-4 h-4 text-emerald-500" />
+                      <span className="text-emerald-500 font-bold">Скопійовано!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-4 h-4 text-slate-400" />
+                      <span>Скопіювати</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            ) : (
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/70 text-xs text-slate-500 dark:text-slate-400 text-center">
+                Автор не вказав Telegram-контакт.
+              </div>
+            )}
 
             {/* Management Controls inside Detail Modal (Author or Admin) */}
             {(() => {
-              const isDetailAuthor = Boolean(
-                (currentUserId && viewingDetailItem.authorId && viewingDetailItem.authorId === currentUserId) ||
-                (isRegistered && currentUserNickname && viewingDetailItem.authorName && viewingDetailItem.authorName === currentUserNickname && !viewingDetailItem.authorName.includes('Студент'))
-              );
+              const isDetailAuthor = isListingOwner(viewingDetailItem);
               const canDetailManage = isDetailAuthor || isAdmin;
               if (!canDetailManage) return null;
 
-              const isCompleted = viewingDetailItem.status === 'completed';
+              const currentStatus = viewingDetailItem.status;
+
+              const handleStatusSelect = (nextStatus: MarketplaceStatus) => {
+                if (nextStatus === currentStatus) return;
+                Promise.resolve(onToggleStatus(viewingDetailItem.id, nextStatus))
+                  .then(() => {
+                    setViewingDetailItem(prev => prev ? { ...prev, status: nextStatus } : null);
+                  })
+                  .catch((err) => {
+                    alert(err instanceof Error ? err.message : 'Не вдалося оновити статус');
+                  });
+              };
 
               return (
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-                  <div className="text-xs font-bold text-slate-400">
-                    {isDetailAuthor ? 'Ваше оголошення' : 'Керування (Admin)'}
+                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs font-bold text-slate-400">
+                      {isDetailAuthor ? 'Ваше оголошення' : 'Керування (Модератор)'}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(['open', 'in_progress', 'completed'] as MarketplaceStatus[]).map((st) => {
+                        const label = st === 'open' ? 'Активне' : st === 'in_progress' ? 'У роботі' : 'Виконано';
+                        const active = currentStatus === st;
+                        return (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => handleStatusSelect(st)}
+                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer ${
+                              active
+                                ? st === 'completed'
+                                  ? 'bg-emerald-600 text-white'
+                                  : st === 'in_progress'
+                                    ? 'bg-amber-500 text-white'
+                                    : 'bg-brand-green text-white'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    {isDetailAuthor && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const action = isCompleted ? 'повернути в активні' : 'позначити як виконане';
-                          if (window.confirm(`Ви впевнені, що хочете ${action} це оголошення?`)) {
-                            onToggleStatus(viewingDetailItem.id);
-                            setViewingDetailItem(prev => prev ? {
-                              ...prev,
-                              status: isCompleted ? 'open' : 'completed'
-                            } : null);
-                          }
-                        }}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-bold text-xs transition-colors cursor-pointer ${
-                          isCompleted
-                            ? 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                            : 'text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100'
-                        }`}
-                      >
-                        {isCompleted ? (
-                          <>
-                            <RotateCcw className="w-3.5 h-3.5" />
-                            <span>Відкрити знову</span>
-                          </>
-                        ) : (
-                          <>
-                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
-                            <span>Позначити виконаним</span>
-                          </>
-                        )}
-                      </button>
-                    )}
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleOpenEditModal(viewingDetailItem)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                      <span>Редагувати</span>
+                    </button>
 
                     <button
                       type="button"
                       onClick={() => {
                         if (window.confirm(`Видалити оголошення «${viewingDetailItem.title}»?`)) {
-                          onDeleteListing(viewingDetailItem.id);
-                          setViewingDetailItem(null);
+                          Promise.resolve(onDeleteListing(viewingDetailItem.id))
+                            .then(() => setViewingDetailItem(null))
+                            .catch((err) => alert(err instanceof Error ? err.message : 'Не вдалося видалити оголошення'));
                         }
                       }}
                       className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold transition-colors cursor-pointer"

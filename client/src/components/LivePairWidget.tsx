@@ -183,7 +183,7 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => trackPairClick(currentClass.id)}
-                    className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-teal-400 text-brand-dark font-bold text-xs sm:text-sm hover:bg-teal-300 transition-all shadow-md active:scale-95"
+                    className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-emerald-400 text-brand-dark font-bold text-xs sm:text-sm hover:bg-emerald-300 transition-all shadow-md active:scale-95"
                   >
                     <GoogleMeetIcon className="w-4 h-4 shrink-0" />
                     <span>Meet</span>
@@ -207,9 +207,9 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => trackPairClick(currentClass.id)}
-                    className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-emerald-400 text-brand-dark font-bold text-xs sm:text-sm hover:bg-emerald-300 transition-all shadow-md active:scale-95"
+                    className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm hover:bg-sky-300 transition-all shadow-md active:scale-95"
                   >
-                    <Video className="w-4 h-4 text-brand-dark" />
+                    <Video className="w-4 h-4 text-slate-950" />
                     <span>Zoom</span>
                     <ExternalLink className="w-3.5 h-3.5 opacity-70" />
                   </a>
@@ -497,7 +497,7 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => trackPairClick(nextClass.id)}
-                      className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-teal-400 text-brand-dark font-bold text-xs sm:text-sm hover:bg-teal-300 transition-all shadow-md active:scale-95"
+                      className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-emerald-400 text-brand-dark font-bold text-xs sm:text-sm hover:bg-emerald-300 transition-all shadow-md active:scale-95"
                     >
                       <GoogleMeetIcon className="w-4 h-4 shrink-0" />
                       <span>Meet</span>
@@ -521,9 +521,9 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => trackPairClick(nextClass.id)}
-                      className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-emerald-400 text-brand-dark font-bold text-xs sm:text-sm hover:bg-emerald-300 transition-all shadow-md active:scale-95"
+                      className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm hover:bg-sky-300 transition-all shadow-md active:scale-95"
                     >
-                      <Video className="w-4 h-4 text-brand-dark" />
+                      <Video className="w-4 h-4 text-slate-950" />
                       <span>Zoom</span>
                       <ExternalLink className="w-3.5 h-3.5 opacity-70" />
                     </a>
@@ -685,7 +685,7 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => trackPairClick(nextClass.id)}
-                      className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-teal-400 text-brand-dark font-bold text-xs sm:text-sm hover:bg-teal-300 transition-all shadow-md active:scale-95"
+                      className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-emerald-400 text-brand-dark font-bold text-xs sm:text-sm hover:bg-emerald-300 transition-all shadow-md active:scale-95"
                     >
                       <GoogleMeetIcon className="w-4 h-4 shrink-0" />
                       <span>Meet</span>
@@ -709,9 +709,9 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={() => trackPairClick(nextClass.id)}
-                      className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-emerald-400 text-brand-dark font-bold text-xs sm:text-sm hover:bg-emerald-300 transition-all shadow-md active:scale-95"
+                      className="flex items-center justify-center gap-2 py-2 px-3.5 rounded-2xl bg-sky-400 text-slate-950 font-bold text-xs sm:text-sm hover:bg-sky-300 transition-all shadow-md active:scale-95"
                     >
-                      <Video className="w-4 h-4 text-brand-dark" />
+                      <Video className="w-4 h-4 text-slate-950" />
                       <span>Zoom</span>
                       <ExternalLink className="w-3.5 h-3.5 opacity-70" />
                     </a>
@@ -766,7 +766,7 @@ export const LivePairWidget: React.FC<LivePairWidgetProps> = ({
           <div className="md:border-l md:border-white/10 md:pl-8 lg:pl-10 flex flex-col justify-center items-center md:items-end w-full border-t border-white/10 pt-5 md:border-t-0 md:pt-0 h-full">
             {/* Top Badge: Starting Time */}
             <div className="flex items-center justify-center md:justify-end w-full mb-1">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold backdrop-blur-md shadow-xs bg-emerald-950/60 border border-emerald-500/30 text-emerald-300">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold backdrop-blur-md shadow-sm bg-emerald-950/60 border border-emerald-500/30 text-emerald-300">
                 <Clock className="w-3.5 h-3.5 text-emerald-400" />
                 <span>Початок о {nextSlot.start}</span>
               </div>

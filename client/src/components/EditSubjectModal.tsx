@@ -11,8 +11,9 @@ import {
   Copy,
   Plus
 } from 'lucide-react';
-import { SubjectItem, WeekType, DayOfWeek, TimeSlot, GroupSubgroup } from '../types';
+import { SubjectItem, WeekType, DayOfWeek, TimeSlot, DayTimeSlots, GroupSubgroup } from '../types';
 import { TIME_SLOTS, DAYS } from '../utils/scheduleConstants';
+import { getTimeSlotsForDay } from '../utils/timeSlotUtils';
 import { GoogleMeetIcon } from './GoogleMeetIcon';
 import { TeamsIcon } from './TeamsIcon';
 import { Clock } from 'lucide-react';
@@ -27,6 +28,7 @@ interface EditSubjectModalProps {
   onDuplicate?: (subject: SubjectItem, targetDay: DayOfWeek, targetSlotId: number, targetWeekType?: WeekType) => void;
   allSchedule?: SubjectItem[];
   timeSlots?: TimeSlot[];
+  dayTimeSlots?: DayTimeSlots;
   onOpenBellsModal?: () => void;
   isParityEnabled?: boolean;
   subgroups?: GroupSubgroup[];
@@ -42,6 +44,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
   onDuplicate,
   allSchedule = [],
   timeSlots,
+  dayTimeSlots,
   onOpenBellsModal,
   isParityEnabled = true,
   subgroups = [],
@@ -49,7 +52,6 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
 }) => {
   const [formData, setFormData] = useState<SubjectItem | null>(null);
   const [videoPlatform, setVideoPlatform] = useState<'meet' | 'zoom' | 'teams' | 'none'>('zoom');
-  const [videoUrl, setVideoUrl] = useState('');
   const [copiedType, setCopiedType] = useState<string | null>(null);
   const [applyToAll, setApplyToAll] = useState(true);
   const [subgroupId, setSubgroupId] = useState<string | undefined>(undefined);
@@ -59,7 +61,8 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
   const [duplicateTargetSlotId, setDuplicateTargetSlotId] = useState<number>(1);
   const [duplicateTargetWeekType, setDuplicateTargetWeekType] = useState<WeekType>('all');
 
-  const activeSlots = timeSlots && timeSlots.length > 0 ? timeSlots : TIME_SLOTS;
+  const baseSlots = timeSlots && timeSlots.length > 0 ? timeSlots : TIME_SLOTS;
+  const activeSlots = formData ? getTimeSlotsForDay(formData.day, baseSlots, dayTimeSlots) : baseSlots;
 
   const handleCopy = (url: string, type: string) => {
     navigator.clipboard.writeText(url);
@@ -116,7 +119,6 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
         ? 'zoom'
         : 'none';
       setVideoPlatform(currentPlatform);
-      setVideoUrl(subject.teamsUrl?.trim() || subject.meetUrl?.trim() || subject.zoomUrl?.trim() || '');
 
       if (allSchedule && allSchedule.length > 0) {
         const nameNorm = subject.name.trim().toLowerCase();
@@ -145,36 +147,60 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
     }
 
     const cleanClassroom = normalizeUrl(formData.classroomUrl || '');
-    const cleanVideo = normalizeUrl(videoUrl);
-
     const updated: SubjectItem = {
       ...formData,
       name: formData.name.trim(),
       teacher: (formData.teacher || '').trim(),
+      room: (formData.room || '').trim(),
       notes: (formData.notes || '').trim(),
       classroomUrl: cleanClassroom,
       weekType: isParityEnabled ? formData.weekType : 'all',
-      zoomUrl: videoPlatform === 'zoom' ? cleanVideo : '',
-      meetUrl: videoPlatform === 'meet' ? cleanVideo : '',
-      teamsUrl: videoPlatform === 'teams' ? cleanVideo : '',
+      zoomUrl: videoPlatform === 'none' ? '' : normalizeUrl(formData.zoomUrl || ''),
+      meetUrl: videoPlatform === 'none' ? '' : normalizeUrl(formData.meetUrl || ''),
+      teamsUrl: videoPlatform === 'none' ? '' : normalizeUrl(formData.teamsUrl || ''),
       subgroupId: subgroupId || undefined,
     };
     onSave(updated, otherOccurrences.length > 0 ? applyToAll : true);
   };
 
+  const activeVideoUrl = formData
+    ? videoPlatform === 'zoom'
+      ? formData.zoomUrl || ''
+      : videoPlatform === 'meet'
+      ? formData.meetUrl || ''
+      : videoPlatform === 'teams'
+      ? formData.teamsUrl || ''
+      : ''
+    : '';
+
+  const setActiveVideoUrl = (val: string) => {
+    if (!formData) return;
+    if (videoPlatform === 'zoom') setFormData({ ...formData, zoomUrl: val });
+    else if (videoPlatform === 'meet') setFormData({ ...formData, meetUrl: val });
+    else if (videoPlatform === 'teams') setFormData({ ...formData, teamsUrl: val });
+  };
+
   const handleVideoUrlChange = (val: string) => {
-    setVideoUrl(val);
+    if (!formData) return;
     const trimmed = val.trim().toLowerCase();
-    // Only auto-detect platform if it was 'none' or empty, without overriding user's intentional choice
-    if (videoPlatform === 'none' && (trimmed.startsWith('http://') || trimmed.startsWith('https://'))) {
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       if (trimmed.includes('teams.microsoft.com') || trimmed.includes('teams.live.com')) {
         setVideoPlatform('teams');
-      } else if (trimmed.includes('meet.google.com')) {
+        setFormData({ ...formData, teamsUrl: val });
+        return;
+      }
+      if (trimmed.includes('meet.google.com')) {
         setVideoPlatform('meet');
-      } else if (trimmed.includes('zoom.us')) {
+        setFormData({ ...formData, meetUrl: val });
+        return;
+      }
+      if (trimmed.includes('zoom.us')) {
         setVideoPlatform('zoom');
+        setFormData({ ...formData, zoomUrl: val });
+        return;
       }
     }
+    setActiveVideoUrl(val);
   };
 
   const slot = activeSlots.find(s => s.id === formData.slotId) || TIME_SLOTS.find(s => s.id === formData.slotId);
@@ -246,7 +272,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                   <button
                     type="button"
                     onClick={onOpenBellsModal}
-                    className="text-[10px] font-bold text-brand-green hover:underline flex items-center gap-1"
+                    className="text-[10px] font-bold text-brand-green dark:text-emerald-400 hover:underline flex items-center gap-1"
                   >
                     <Clock className="w-2.5 h-2.5" />
                     <span>Дзвінки</span>
@@ -330,22 +356,22 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                 Відеозв'язок (де проходить пара)
               </label>
 
-              {videoPlatform !== 'none' && videoUrl && (
+              {videoPlatform !== 'none' && activeVideoUrl && (
                 <div className="flex items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => handleCopy(videoUrl, videoPlatform)}
-                    className="text-xs text-slate-500 hover:text-brand-green flex items-center gap-1 font-medium transition-colors"
+                    onClick={() => handleCopy(activeVideoUrl, videoPlatform)}
+                    className="text-xs text-slate-500 hover:text-brand-green dark:hover:text-emerald-400 flex items-center gap-1 font-medium transition-colors"
                     title="Скопіювати посилання"
                   >
                     {copiedType === videoPlatform ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedType === videoPlatform ? 'Скопійовано' : 'Копіювати'}</span>
                   </button>
                   <a
-                    href={videoUrl}
+                    href={activeVideoUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-xs text-brand-green hover:underline flex items-center gap-1"
+                    className="text-xs text-brand-green dark:text-emerald-400 hover:underline flex items-center gap-1"
                   >
                     <span>Перевірити</span>
                     <ExternalLink className="w-3 h-3" />
@@ -354,19 +380,20 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
               )}
             </div>
 
-            {/* Platform Selector Buttons */}
+            {/* Platform Selector Buttons (preserves all platform URLs independently) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => setVideoPlatform('zoom')}
                 className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                   videoPlatform === 'zoom'
-                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20'
+                    ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 ring-2 ring-sky-500/20'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
-                <Video className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <Video className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
                 <span>Zoom</span>
+                {Boolean(formData.zoomUrl?.trim()) && <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />}
               </button>
 
               <button
@@ -374,12 +401,13 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                 onClick={() => setVideoPlatform('meet')}
                 className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                   videoPlatform === 'meet'
-                    ? 'border-cyan-500 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 ring-2 ring-cyan-500/20'
+                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
                 <GoogleMeetIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Meet</span>
+                {Boolean(formData.meetUrl?.trim()) && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />}
               </button>
 
               <button
@@ -393,13 +421,14 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
               >
                 <TeamsIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Teams</span>
+                {Boolean(formData.teamsUrl?.trim()) && <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />}
               </button>
 
               <button
                 type="button"
                 onClick={() => {
                   setVideoPlatform('none');
-                  setVideoUrl('');
+                  setFormData({ ...formData, zoomUrl: '', meetUrl: '', teamsUrl: '' });
                 }}
                 className={`py-2 px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                   videoPlatform === 'none'
@@ -418,11 +447,11 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                 <div className="relative">
                   <input
                     type="text"
-                    value={videoUrl}
+                    value={activeVideoUrl}
                     onChange={(e) => handleVideoUrlChange(e.target.value)}
                     onBlur={(e) => {
                       const norm = normalizeUrl(e.target.value);
-                      if (norm !== e.target.value) setVideoUrl(norm);
+                      if (norm !== e.target.value) setActiveVideoUrl(norm);
                     }}
                     placeholder={
                       videoPlatform === 'teams'
@@ -435,14 +464,14 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                       videoPlatform === 'teams'
                         ? 'border-indigo-300 dark:border-indigo-800/80 focus:border-indigo-500'
                         : videoPlatform === 'meet'
-                        ? 'border-cyan-300 dark:border-cyan-800/80 focus:border-cyan-500'
-                        : 'border-emerald-300 dark:border-emerald-800/80 focus:border-brand-green'
+                        ? 'border-emerald-300 dark:border-emerald-800/80 focus:border-emerald-500'
+                        : 'border-sky-300 dark:border-sky-800/80 focus:border-sky-500'
                     }`}
                   />
-                  {videoUrl && (
+                  {activeVideoUrl && (
                     <button
                       type="button"
-                      onClick={() => setVideoUrl('')}
+                      onClick={() => setActiveVideoUrl('')}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
                       title="Очистити посилання"
                     >
@@ -453,13 +482,13 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
               </div>
             ) : (
               <p className="text-[11px] text-slate-400 dark:text-slate-500 italic px-1">
-                Пара проводиться очно або посилання на відеозв'язок не потрібне
+                Пара проводиться очно або посилання на відеозв&apos;язок не потрібне
               </p>
             )}
           </div>
 
           {/* Scope of link selector if there are multiple occurrences */}
-          {otherOccurrences.length > 0 && videoPlatform !== 'none' && videoUrl && (
+          {otherOccurrences.length > 0 && videoPlatform !== 'none' && activeVideoUrl && (
             <div className="mt-2.5 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/60 space-y-2">
               <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 block">
                 Застосування посилання ({videoPlatform === 'teams' ? 'Microsoft Teams' : videoPlatform === 'meet' ? 'Google Meet' : 'Zoom'}):
@@ -470,7 +499,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                   onClick={() => setApplyToAll(false)}
                   className={`p-2.5 rounded-xl text-left border text-xs transition-all cursor-pointer ${
                     !applyToAll
-                      ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green font-bold shadow-xs'
+                      ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green dark:text-emerald-400 font-bold shadow-sm'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
@@ -488,7 +517,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                   onClick={() => setApplyToAll(true)}
                   className={`p-2.5 rounded-xl text-left border text-xs transition-all cursor-pointer ${
                     applyToAll
-                      ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green font-bold shadow-xs'
+                      ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green dark:text-emerald-400 font-bold shadow-sm'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700'
                   }`}
                 >
@@ -581,7 +610,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                       onClick={() => setFormData({ ...formData, weekType: type.id })}
                       className={`p-2.5 rounded-xl border text-center transition-all ${
                         isSelected
-                          ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green dark:text-emerald-300 font-bold shadow-xs'
+                          ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green dark:text-emerald-300 font-bold shadow-sm'
                           : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-50'
                       }`}
                     >
@@ -594,42 +623,57 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
             </div>
           )}
 
-          {/* Notes / Room */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                Аудиторія / Нотатки
+          {/* Room & Notes */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                Аудиторія / Кабінет
               </label>
-              {formData.notes && (
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, notes: '' })}
-                  className="text-[11px] text-red-500 hover:text-red-700 dark:hover:text-red-400 font-semibold flex items-center gap-1 transition-colors"
-                  title="Очистити поле нотаток"
-                >
-                  <X className="w-3 h-3" />
-                  <span>Очистити нотатку</span>
-                </button>
-              )}
-            </div>
-            <div className="relative">
               <input
                 type="text"
-                value={formData.notes || ''}
-                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
-                placeholder="Ауд. 204, або Лабораторна робота..."
-                className={`w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white text-xs focus:border-brand-green focus:outline-none ${formData.notes ? 'pr-9' : ''}`}
+                value={formData.room || ''}
+                onChange={(e) => setFormData({ ...formData, room: e.target.value })}
+                placeholder="Ауд. 204, корп. 1"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white text-xs focus:border-brand-green focus:outline-none"
               />
-              {formData.notes && (
-                <button
-                  type="button"
-                  onClick={() => setFormData({ ...formData, notes: '' })}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors"
-                  title="Стерти нотатку"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  Нотатки
+                </label>
+                {formData.notes && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, notes: '' })}
+                    className="text-[11px] text-red-500 hover:text-red-700 dark:hover:text-red-400 font-semibold flex items-center gap-1 transition-colors"
+                    title="Очистити поле нотаток"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Очистити</span>
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={formData.notes || ''}
+                  onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+                  placeholder="Лекція, Лабораторна..."
+                  className={`w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-slate-900 dark:text-white text-xs focus:border-brand-green focus:outline-none ${formData.notes ? 'pr-9' : ''}`}
+                />
+                {formData.notes && (
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, notes: '' })}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors"
+                    title="Стерти нотатку"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -650,7 +694,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
             <div className="p-4 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/60 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200 flex items-center gap-1.5">
-                  <Copy className="w-3.5 h-3.5 text-brand-green" />
+                  <Copy className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" />
                   <span>Дублювати цю пару в інший день</span>
                 </span>
                 <button
@@ -709,7 +753,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                         onClick={() => setDuplicateTargetWeekType(t.id)}
                         className={`py-1.5 px-2 rounded-xl border text-[11px] font-semibold text-center transition-all ${
                           duplicateTargetWeekType === t.id
-                            ? 'border-brand-green bg-white dark:bg-slate-900 text-brand-green font-bold shadow-xs'
+                            ? 'border-brand-green bg-white dark:bg-slate-900 text-brand-green dark:text-emerald-400 font-bold shadow-sm'
                             : 'border-emerald-200 dark:border-emerald-800/60 text-slate-600 dark:text-slate-400'
                         }`}
                       >
@@ -729,7 +773,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                     onClose();
                   }
                 }}
-                className="w-full py-2 px-3 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5"
+                className="w-full py-2 px-3 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm flex items-center justify-center gap-1.5"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Створити копію пари</span>
@@ -761,7 +805,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
                   onClick={() => setShowDuplicatePicker(!showDuplicatePicker)}
                   className={`w-10 h-10 rounded-xl border flex items-center justify-center transition-all shrink-0 ${
                     showDuplicatePicker
-                      ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green'
+                      ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green dark:text-emerald-400'
                       : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                   title="Дублювати цю пару на інший день тижня"
@@ -782,11 +826,11 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="w-10 h-10 sm:w-11 rounded-xl bg-brand-green hover:bg-emerald-700 text-white flex items-center justify-center shadow-md shadow-brand-green/20 transition-all shrink-0"
+                className="h-10 px-5 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md shadow-brand-green/20 transition-all shrink-0 cursor-pointer"
                 title="Зберегти зміни"
-                aria-label="Зберегти"
               >
-                <Check className="w-5 h-5 stroke-[2.5]" />
+                <Check className="w-4 h-4 stroke-[2.5]" />
+                <span>Зберегти</span>
               </button>
             </div>
           </div>

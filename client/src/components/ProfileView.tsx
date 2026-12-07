@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   User,
   Camera,
@@ -55,6 +55,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [nickname, setNickname] = useState(user?.nickname || '');
   const [groupTitle, setGroupTitle] = useState(group.groupTitle || '');
   const [selectedSubgroupId, setSelectedSubgroupId] = useState<string>(group.selectedSubgroupId || '');
+
+  useEffect(() => {
+    setNickname(user?.nickname || '');
+    setGroupTitle(group.groupTitle || '');
+    setSelectedSubgroupId(group.selectedSubgroupId || '');
+  }, [user?.nickname, group.groupTitle, group.selectedSubgroupId]);
   const [isPaintOpen, setIsPaintOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [tgLinking, setTgLinking] = useState(false);
@@ -63,24 +69,55 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const subgroups = group.settings?.subgroups || [];
+
   if (isDemo || !user) {
     return (
-      <div className="max-w-3xl mx-auto rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center shadow-card space-y-4">
-        <div className="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-brand-green flex items-center justify-center mx-auto">
-          <User className="w-8 h-8" />
+      <div className="max-w-3xl mx-auto space-y-6">
+        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-8 text-center shadow-card space-y-4">
+          <div className="w-16 h-16 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-brand-green dark:text-emerald-400 flex items-center justify-center mx-auto">
+            <User className="w-8 h-8" />
+          </div>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Демо-профіль студента</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+            Зареєструйтеся або увійдіть, щоб налаштувати власний аватар, прив&apos;язати Google / Telegram та керувати просторами груп.
+          </p>
+          {onGoAuth && (
+            <button
+              type="button"
+              onClick={onGoAuth}
+              className="px-6 py-3 rounded-2xl bg-brand-green hover:bg-emerald-700 text-white text-sm font-bold shadow-md shadow-brand-green/25 transition-all cursor-pointer"
+            >
+              Увійти або створити акаунт
+            </button>
+          )}
         </div>
-        <h2 className="text-xl font-bold text-slate-900 dark:text-white">Демо-профіль студента</h2>
-        <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-          Зареєструйтеся або увійдіть, щоб налаштувати власний аватар, прив&apos;язати Google / Telegram та керувати просторами груп.
-        </p>
-        {onGoAuth && (
-          <button
-            type="button"
-            onClick={onGoAuth}
-            className="px-6 py-3 rounded-2xl bg-brand-green hover:bg-emerald-700 text-white text-sm font-bold shadow-md shadow-brand-green/25 transition-all"
-          >
-            Увійти або створити акаунт
-          </button>
+
+        {subgroups.length > 0 && (
+          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-3">
+            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+              Моя підгрупа у демо-просторі
+            </label>
+            <select
+              value={group.selectedSubgroupId || ''}
+              onChange={(e) => {
+                const val = e.target.value || null;
+                setSelectedSubgroupId(val || '');
+                void onUpdateMembership({ selectedSubgroupId: val });
+              }}
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-brand-green"
+            >
+              <option value="">Показувати всі підгрупи</option>
+              {subgroups.map((sub) => (
+                <option key={sub.id} value={sub.id}>
+                  {sub.name}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Перемикач миттєво фільтрує розклад і віджет наступної пари у демо-групі.
+            </p>
+          </div>
         )}
       </div>
     );
@@ -203,8 +240,6 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
-  const subgroups = group.settings?.subgroups || [];
-
   return (
     <div className="max-w-4xl mx-auto space-y-6">
       {/* Header Card */}
@@ -307,7 +342,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     type="button"
                     disabled={tgLinking}
                     onClick={() => void handleLinkTelegram()}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-sky-500 hover:bg-sky-600 text-white shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-sky-500 hover:bg-sky-600 text-white shadow-sm transition-colors cursor-pointer disabled:opacity-60"
                   >
                     <Send className="w-3 h-3" />
                     <Link2 className="w-3 h-3" />
@@ -435,17 +470,17 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </form>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
-            <Clock className="w-4 h-4 text-brand-green shrink-0" />
+            <Clock className="w-4 h-4 text-brand-green dark:text-emerald-400 shrink-0" />
             <span className="truncate">Живий час</span>
           </div>
           <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-none tabular-nums truncate">
             {formatTimeSpentUk(liveTimeSpentSeconds ?? user.stats?.timeSpentSeconds)}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
             <StickyNote className="w-4 h-4 text-amber-500 shrink-0" />
             <span className="truncate">Заміток</span>
@@ -454,7 +489,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {user.stats?.notesCreatedCount || 0}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
             <MousePointerClick className="w-4 h-4 text-emerald-500 shrink-0" />
             <span className="truncate">На пари</span>
@@ -463,19 +498,19 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             {user.stats?.pairClicksCount || 0}
           </div>
         </div>
-        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+        <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
             <Award className="w-4 h-4 text-indigo-500 shrink-0" />
             <span className="truncate">Роль у групі</span>
           </div>
           <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-none flex items-center gap-1.5 min-w-0">
-            <Shield className="w-4 h-4 text-brand-green shrink-0" />
+            <Shield className="w-4 h-4 text-brand-green dark:text-emerald-400 shrink-0" />
             <span className="truncate">
               {group.myRole === 'owner' ? 'Власник' : group.myRole === 'moderator' ? 'Модератор' : 'Учасник'}
             </span>
           </div>
         </div>
-        <div className="col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs flex flex-col justify-between gap-2.5">
+        <div className="col-span-2 sm:col-span-1 p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm flex flex-col justify-between gap-2.5">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-500 dark:text-slate-400 leading-tight">
             <Calendar className="w-4 h-4 text-sky-500 shrink-0" />
             <span className="truncate">З нами з</span>

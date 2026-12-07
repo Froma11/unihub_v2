@@ -209,14 +209,20 @@ export async function scheduleRoutes(app: FastifyInstance) {
         ? (rawBody as { schedule: unknown[] }).schedule
         : null;
 
-    if (!rawList) {
-      return reply.code(400).send({ error: 'Очікується масив занять або об’єкт із полем schedule' });
+    if (!rawList || rawList.length === 0) {
+      return reply.code(400).send({ error: 'Очікується непорожній масив занять або об’єкт із полем schedule' });
     }
 
     const validItems: z.infer<typeof ScheduleItemSchema>[] = [];
-    for (const entry of rawList.slice(0, 300)) {
-      const parsed = ScheduleItemSchema.safeParse(entry);
-      if (parsed.success) validItems.push(parsed.data);
+    const limited = rawList.slice(0, 300);
+    for (let i = 0; i < limited.length; i++) {
+      const parsed = ScheduleItemSchema.safeParse(limited[i]);
+      if (!parsed.success) {
+        return reply.code(400).send({
+          error: `Некоректний запис розкладу #${i + 1}: ${parsed.error.issues[0]?.message || 'помилка формату'}`,
+        });
+      }
+      validItems.push(parsed.data);
     }
 
     await withGroupTx(ctx.group.id, async (client) => {

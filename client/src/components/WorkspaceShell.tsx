@@ -13,6 +13,7 @@ import {
   GroupSettings,
   GroupSummary,
   ImportantContact,
+  Discipline,
   ImportantNote,
   InstitutionType,
   MarketplaceItem,
@@ -97,10 +98,10 @@ export interface WorkspaceActions {
   }) => Promise<void>;
   onUpdateTeacher: (teacherId: string, updates: Partial<TeacherProfile>) => Promise<void>;
   onDeleteTeacher: (teacherId: string) => Promise<void>;
-  onVoteTeacher: (teacherId: string, vote: 'like' | 'dislike') => Promise<void>;
+  onVoteTeacher: (teacherId: string, vote: 'like' | 'dislike' | 'none') => Promise<void>;
   onAddTeacherComment: (
     teacherId: string,
-    comment: { text: string; rating?: 'like' | 'dislike' | 'neutral' }
+    comment: { text: string; rating?: 'like' | 'dislike' | 'neutral'; isAnonymous?: boolean }
   ) => Promise<void>;
   onDeleteTeacherComment: (teacherId: string, commentId: string) => Promise<void>;
   onCreateListing: (listing: Omit<MarketplaceItem, 'id' | 'createdAt' | 'status'>) => Promise<void>;
@@ -275,7 +276,8 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     saturdayConfig,
     saturdayMappedDay,
     isParityEnabled,
-    selectedSubgroupId
+    selectedSubgroupId,
+    academicMode
   );
 
   // Modals (mounted on demand!)
@@ -285,7 +287,8 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     slotId: number;
     weekType: WeekType;
     subgroupId?: string;
-  }>({ open: false, day: 'mon', slotId: 1, weekType: 'all' });
+    prefillDiscipline?: Partial<Discipline> | null;
+  }>({ open: false, day: 'mon', slotId: 1, weekType: 'all', prefillDiscipline: null });
 
   const [subjectToEdit, setSubjectToEdit] = useState<SubjectItem | null>(null);
   const [isBellsOpen, setIsBellsOpen] = useState(false);
@@ -338,6 +341,23 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     await actions.onImportSchedule(rawItems);
   };
 
+  const handleImportNotesJson = async (jsonStr: string) => {
+    const parsed = JSON.parse(jsonStr);
+    const rawNotes: ImportantNote[] = Array.isArray(parsed?.notes) ? parsed.notes : [];
+    const rawContacts: ImportantContact[] = Array.isArray(parsed?.contacts) ? parsed.contacts : [];
+    if (rawNotes.length === 0 && rawContacts.length === 0) {
+      throw new Error('JSON не містить масивів notes або contacts');
+    }
+    for (const c of rawContacts) {
+      const { id: _id, authorId: _a, ...rest } = c;
+      await actions.onAddContact(rest);
+    }
+    for (const n of rawNotes) {
+      const { id: _id, updatedAt: _u, authorId: _a, authorNickname: _an, ...rest } = n;
+      await actions.onAddNote(rest);
+    }
+  };
+
   const handleSaveBells = async (newSlots: TimeSlot[], newDaySlots?: DayTimeSlots) => {
     await actions.onUpdateGroup({
       settings: {
@@ -351,6 +371,33 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     await actions.onUpdateGroup({
       settings: {
         saturdayConfig: { ...saturdayConfig, ...updates },
+      },
+    });
+  };
+
+  const handleUpdateDiscipline = async (updated: Discipline) => {
+    const existing = group.settings.disciplines || [];
+    const key = updated.name.trim().toLowerCase();
+    const filtered = existing.filter(
+      (d) => d.id !== updated.id && d.name.trim().toLowerCase() !== key
+    );
+    await actions.onUpdateGroup({
+      settings: {
+        disciplines: [...filtered, updated],
+      },
+    });
+  };
+
+  const handleDeleteDiscipline = async (disciplineId: string) => {
+    const existing = group.settings.disciplines || [];
+    const target = disciplines.find((d) => d.id === disciplineId);
+    const key = target?.name.trim().toLowerCase();
+    const nextDisciplines = existing.filter(
+      (d) => d.id !== disciplineId && (!key || d.name.trim().toLowerCase() !== key)
+    );
+    await actions.onUpdateGroup({
+      settings: {
+        disciplines: nextDisciplines,
       },
     });
   };
@@ -494,6 +541,8 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                   onOpenSaturdayModal={() => setIsSaturdayOpen(true)}
                   onOpenBellsModal={() => setIsBellsOpen(true)}
                   isParityEnabled={isParityEnabled}
+                  institutionType={group.institutionType}
+                  subgroups={group.settings.subgroups}
                   selectedElectiveId={selectedSubgroupId}
                   onOpenElectivesModal={() => setActiveTab('profile')}
                 />
@@ -509,7 +558,29 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                   onUpdateBatch={(items) => {
                     void Promise.all(items.map((it) => actions.onUpdateScheduleItem(it, false)));
                   }}
-                  onAddSubjectToSchedule={(item) => void actions.onAddScheduleItem(item)}
+                  onUpdateDiscipline={(d) => void handleUpdateDiscipline(d)}
+                  onDeleteDiscipline={(id) => void handleDeleteDiscipline(id)}
+                  onAddSubjectToSchedule={(sample) => {
+                    if (!canEditSchedule) return;
+                    setAddModalDefaults({
+                      open: true,
+                      day: sample.day || 'mon',
+                      slotId: sample.slotId || 1,
+                      weekType: sample.weekType || 'all',
+                      subgroupId: sample.subgroupId,
+                      prefillDiscipline: {
+                        name: sample.name,
+                        teacher: sample.teacher,
+                        room: sample.room,
+                        zoomUrl: sample.zoomUrl,
+                        meetUrl: sample.meetUrl,
+                        teamsUrl: sample.teamsUrl,
+                        classroomUrl: sample.classroomUrl,
+                        notes: sample.notes,
+                        subgroupId: sample.subgroupId,
+                      },
+                    });
+                  }}
                   onExportJson={handleExportJson}
                   onImportJson={(json) => void handleImportJson(json)}
                   isEditMode={isEditMode}
@@ -548,7 +619,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                     if (target) return actions.onUpdateNote({ ...target, isPinned: !target.isPinned });
                   }}
                   onExportJson={handleExportJson}
-                  onImportJson={canModerate ? (j) => void handleImportJson(j) : undefined}
+                  onImportJson={canCreateNotes ? handleImportNotesJson : undefined}
                 />
               </div>
             )}
@@ -557,18 +628,28 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               <div className={activeTab === 'teachers' ? 'block' : 'hidden'}>
                 <TeachersView
                   teachers={teachers}
-                  currentUserId={user?.id}
+                  currentUserId={user?.id || (isDemo ? 'demo-guest' : undefined)}
                   currentUserNickname={user?.nickname}
                   isRegistered={Boolean(user) || isDemo}
                   onNavigateProfile={() => (isDemo ? onGoAuth() : setActiveTab('profile'))}
                   isAdmin={canModerate}
-                  onToggleLike={(teacherId) => void actions.onVoteTeacher(teacherId, 'like')}
-                  onToggleDislike={(teacherId) => void actions.onVoteTeacher(teacherId, 'dislike')}
-                  onAddComment={(teacherId, comment) => void actions.onAddTeacherComment(teacherId, comment)}
-                  onDeleteComment={(teacherId, commentId) => void actions.onDeleteTeacherComment(teacherId, commentId)}
-                  onUpdateTeacher={(teacherId, updates) => void actions.onUpdateTeacher(teacherId, updates)}
-                  onAddTeacher={(data) => void actions.onAddTeacher(data)}
-                  onDeleteTeacher={(teacherId) => void actions.onDeleteTeacher(teacherId)}
+                  onToggleLike={(teacherId) => {
+                    const uid = user?.id || (isDemo ? 'demo-guest' : '');
+                    const teacher = teachers.find((t) => t.id === teacherId);
+                    const nextVote = uid && teacher?.likes?.includes(uid) ? 'none' : 'like';
+                    return actions.onVoteTeacher(teacherId, nextVote);
+                  }}
+                  onToggleDislike={(teacherId) => {
+                    const uid = user?.id || (isDemo ? 'demo-guest' : '');
+                    const teacher = teachers.find((t) => t.id === teacherId);
+                    const nextVote = uid && teacher?.dislikes?.includes(uid) ? 'none' : 'dislike';
+                    return actions.onVoteTeacher(teacherId, nextVote);
+                  }}
+                  onAddComment={(teacherId, comment) => actions.onAddTeacherComment(teacherId, comment)}
+                  onDeleteComment={(teacherId, commentId) => actions.onDeleteTeacherComment(teacherId, commentId)}
+                  onUpdateTeacher={(teacherId, updates) => actions.onUpdateTeacher(teacherId, updates)}
+                  onAddTeacher={(data) => actions.onAddTeacher(data)}
+                  onDeleteTeacher={(teacherId) => actions.onDeleteTeacher(teacherId)}
                 />
               </div>
             )}
@@ -578,15 +659,16 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
                 <MarketplaceView
                   items={marketplace}
                   schedule={schedule}
-                  currentUserId={user?.id}
+                  currentUserId={user?.id || (isDemo ? 'demo-guest' : undefined)}
                   currentUserNickname={user?.nickname}
+                  currentUserTelegram={user?.telegramUsername || undefined}
                   isRegistered={Boolean(user) || isDemo}
                   onNavigateProfile={() => (isDemo ? onGoAuth() : setActiveTab('profile'))}
                   isAdmin={canModerate}
-                  onCreateListing={(listing) => void actions.onCreateListing(listing)}
-                  onUpdateListing={(id, updates) => void actions.onUpdateListing(id, updates)}
-                  onDeleteListing={(id) => void actions.onDeleteListing(id)}
-                  onToggleStatus={(id, next) => void actions.onToggleListingStatus(id, next)}
+                  onCreateListing={(listing) => actions.onCreateListing(listing)}
+                  onUpdateListing={(id, updates) => actions.onUpdateListing(id, updates)}
+                  onDeleteListing={(id) => actions.onDeleteListing(id)}
+                  onToggleStatus={(id, next) => actions.onToggleListingStatus(id, next)}
                 />
               </div>
             )}
@@ -651,13 +733,18 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         activeTab={activeTab}
         setActiveTab={setActiveTab}
         features={features}
+        group={group}
+        allGroups={allGroups}
+        onSwitchGroup={onSwitchGroup}
+        onManageWorkspaces={onGoWorkspaces}
+        discordUrl={group.settings.discordUrl}
       />
 
       {/* Lazy / On-Demand Modals */}
       {addModalDefaults.open && (
         <AddSubjectModal
           isOpen={addModalDefaults.open}
-          onClose={() => setAddModalDefaults((s) => ({ ...s, open: false }))}
+          onClose={() => setAddModalDefaults((s) => ({ ...s, open: false, prefillDiscipline: null }))}
           onAdd={(item) => void actions.onAddScheduleItem(item)}
           defaultDay={addModalDefaults.day}
           defaultSlotId={addModalDefaults.slotId}
@@ -666,9 +753,11 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           selectedSubgroupId={selectedSubgroupId}
           subgroups={group.settings.subgroups}
           timeSlots={timezone.baseKyivSlots}
+          dayTimeSlots={group.settings.dayTimeSlots}
           disciplines={disciplines}
+          prefillDiscipline={addModalDefaults.prefillDiscipline}
           onOpenBellsModal={() => {
-            setAddModalDefaults((s) => ({ ...s, open: false }));
+            setAddModalDefaults((s) => ({ ...s, open: false, prefillDiscipline: null }));
             setIsBellsOpen(true);
           }}
           isParityEnabled={isParityEnabled}
@@ -692,6 +781,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           }
           allSchedule={schedule}
           timeSlots={timezone.baseKyivSlots}
+          dayTimeSlots={group.settings.dayTimeSlots}
           onOpenBellsModal={() => {
             setSubjectToEdit(null);
             setIsBellsOpen(true);
@@ -708,7 +798,8 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           onClose={() => setIsBellsOpen(false)}
           timeSlots={timezone.baseKyivSlots}
           dayTimeSlots={group.settings.dayTimeSlots}
-          onSaveTimeSlots={(slots, daySlots) => void handleSaveBells(slots, daySlots)}
+          onSaveTimeSlots={handleSaveBells}
+          readOnly={!canModerate}
         />
       )}
 
@@ -717,9 +808,10 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
           isOpen={isSaturdayOpen}
           onClose={() => setIsSaturdayOpen(false)}
           saturdayConfig={saturdayConfig}
-          onUpdateConfig={(u) => void handleUpdateSaturday(u)}
+          onUpdateConfig={handleUpdateSaturday}
           effectiveDate={localDate}
           currentWeekType={currentWeekType}
+          readOnly={!canModerate}
         />
       )}
 

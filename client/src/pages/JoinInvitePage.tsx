@@ -77,7 +77,7 @@ export const JoinInvitePage: React.FC = () => {
             </div>
 
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-slate-50 dark:bg-slate-800/70 text-xs font-bold text-slate-700 dark:text-slate-200">
-              <Users className="w-4 h-4 text-brand-green" />
+              <Users className="w-4 h-4 text-brand-green dark:text-emerald-400" />
               <span>Учасників у групі: {invite.memberCount}</span>
             </div>
 

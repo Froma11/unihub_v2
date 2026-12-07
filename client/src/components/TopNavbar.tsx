@@ -6,7 +6,7 @@ import {
   CalendarDays,
   RotateCcw,
   GraduationCap,
-  Bell,
+  Settings,
   Globe,
   User,
   FileCheck2,
@@ -73,7 +73,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
 
           {academicMode === 'session' && (
             <div
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-extrabold shadow-xs shrink-0"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-amber-800 dark:text-amber-300 text-xs font-extrabold shadow-sm shrink-0"
               title="У групі зараз триває сесія"
             >
               <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse shrink-0" />
@@ -85,7 +85,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
 
           {academicMode === 'vacation' && (
             <div
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-800 dark:text-sky-300 text-xs font-extrabold shadow-xs shrink-0"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 rounded-full bg-sky-500/15 border border-sky-500/35 text-sky-800 dark:text-sky-300 text-xs font-extrabold shadow-sm shrink-0"
               title="У групі зараз канікули"
             >
               <Sun className="w-3.5 h-3.5 text-sky-500 shrink-0" />
@@ -117,21 +117,21 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
               <Globe className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
               <span className="text-xs shrink-0">{timezone.metadata.flag}</span>
               <span className="font-medium truncate max-w-[85px]">{timezone.metadata.cityName}</span>
-              <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/20 px-1.5 py-0.2 rounded-full">
+              <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400 bg-amber-500/20 px-1.5 py-0.5 rounded-full">
                 {timezone.metadata.diffMinutesFromKyiv > 0 ? '+' : ''}
                 {Math.round(timezone.metadata.diffMinutesFromKyiv / 60)}г
               </span>
             </button>
           )}
 
-          <div className="hidden sm:inline-flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-slate-100/90 dark:bg-surface-dark2 border border-slate-200/90 dark:border-white/[0.08] shadow-xs text-slate-700 dark:text-slate-200 text-xs sm:text-[13.5px] font-medium shrink-0 group select-none backdrop-blur-md whitespace-nowrap">
+          <div className="hidden sm:inline-flex items-center gap-2.5 sm:gap-3 px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-full bg-slate-100/90 dark:bg-surface-dark2 border border-slate-200/90 dark:border-white/[0.08] shadow-sm text-slate-700 dark:text-slate-200 text-xs sm:text-[13.5px] font-medium shrink-0 group select-none backdrop-blur-md whitespace-nowrap">
             <div className="flex items-center gap-2 whitespace-nowrap shrink-0">
               <div className="p-1 rounded-lg bg-emerald-500/10 dark:bg-emerald-500/20 text-brand-green dark:text-emerald-400 shrink-0">
                 <CalendarDays className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 dark:text-emerald-400" />
               </div>
               <div className="flex items-center gap-1.5 whitespace-nowrap">
                 <span className="capitalize font-bold text-slate-800 dark:text-slate-100">{dayName}</span>
-                <span className="text-slate-300 dark:text-slate-600 font-light">•</span>
+                <span className="text-slate-300 dark:text-slate-400 font-light">•</span>
                 <span className="text-slate-500 dark:text-slate-400 font-medium">{formattedDate}</span>
               </div>
             </div>
@@ -147,7 +147,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
           {currentUser && onOpenOnlineModal && (
             <button
               onClick={onOpenOnlineModal}
-              className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full border text-xs sm:text-[13.5px] font-semibold transition-all hover:scale-105 active:scale-95 bg-emerald-50/80 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 shadow-xs shrink-0"
+              className="flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full border text-xs sm:text-[13.5px] font-semibold transition-all hover:scale-105 active:scale-95 bg-emerald-50/80 dark:bg-emerald-500/15 border-emerald-200 dark:border-emerald-500/30 text-emerald-800 dark:text-emerald-300 shadow-sm shrink-0"
               title="Переглянути хто зараз онлайн"
             >
               <span className="relative flex h-2.5 w-2.5">
@@ -163,7 +163,7 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
             onClick={() => setActiveTab('profile')}
             className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-full border text-xs sm:text-[13.5px] font-semibold transition-all hover:scale-105 active:scale-95 shrink-0 ${
               activeTab === 'profile'
-                ? 'bg-brand-green text-white border-brand-green shadow-xs'
+                ? 'bg-brand-green text-white border-brand-green shadow-sm'
                 : 'bg-slate-100 hover:bg-slate-200 dark:bg-surface-dark2 dark:hover:bg-surface-dark3 border-slate-200/60 dark:border-white/[0.08] text-slate-700 dark:text-slate-200'
             }`}
           >
@@ -202,10 +202,11 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
 
           <button
             onClick={() => setActiveTab('settings')}
-            className="hidden md:flex relative p-2 sm:p-2.5 rounded-full text-slate-500 dark:text-slate-400 hover:text-brand-green hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            className="hidden md:flex relative p-2 sm:p-2.5 rounded-full text-slate-500 dark:text-slate-400 hover:text-brand-green dark:hover:text-emerald-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
             title="Налаштування групи"
+            aria-label="Налаштування групи"
           >
-            <Bell className="w-5 h-5 shrink-0" />
+            <Settings className="w-5 h-5 shrink-0" />
           </button>
 
           <button

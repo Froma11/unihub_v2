@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   X, 
   StickyNote, 
@@ -23,6 +24,7 @@ interface AddEditNoteModalProps {
   noteToEdit: ImportantNote | null;
   onSave: (note: ImportantNote | Omit<ImportantNote, 'id' | 'updatedAt'>) => void | Promise<unknown>;
   groupId?: string;
+  canModerate?: boolean;
 }
 
 const TAG_OPTIONS: { id: NoteTag; label: string }[] = [
@@ -57,6 +59,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
   noteToEdit,
   onSave,
   groupId,
+  canModerate = false,
 }) => {
   const [title, setTitle] = useState('');
   const [tag, setTag] = useState<NoteTag>('general');
@@ -72,6 +75,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const quickPreviewBackdropRef = useRef<HTMLDivElement | null>(null);
   const quickPreviewPanelRef = useRef<HTMLDivElement | null>(null);
+  const newlyUploadedUrlsRef = useRef<Set<string>>(new Set());
 
   useSwipeToDismiss({
     isOpen: Boolean(previewImage),
@@ -103,7 +107,30 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
     }
     setSubmitError(null);
     setPreviewImage(null);
+    newlyUploadedUrlsRef.current.clear();
   }, [noteToEdit, isOpen]);
+
+  const deleteUploadOnServer = useCallback(
+    (url: string) => {
+      if (url && url.startsWith('/api/uploads/') && groupId && groupId !== 'demo-group') {
+        fetch(`/api/groups/${groupId}/uploads/delete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify({ url }),
+        }).catch(() => {});
+      }
+    },
+    [groupId]
+  );
+
+  const handleCancelAndClose = useCallback(() => {
+    for (const url of newlyUploadedUrlsRef.current) {
+      deleteUploadOnServer(url);
+    }
+    newlyUploadedUrlsRef.current.clear();
+    onClose();
+  }, [deleteUploadOnServer, onClose]);
 
   // Process any files (images compressed to gallery, other files uploaded as raw binary)
   const processAndAddFiles = async (files: FileList | File[]) => {
@@ -152,6 +179,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
             });
             const data = await res.json().catch(() => ({}));
             if (res.ok && data?.url) {
+              newlyUploadedUrlsRef.current.add(data.url);
               savedImages.push(data.url);
               continue;
             }
@@ -174,6 +202,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data?.attachment?.url) {
+          newlyUploadedUrlsRef.current.add(data.attachment.url);
           savedFiles.push(data.attachment);
         } else {
           setSubmitError(data?.error || `Не вдалося завантажити "${file.name}"`);
@@ -246,26 +275,18 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
 
   const handleRemoveImage = (indexToRemove: number) => {
     const imgUrl = images[indexToRemove];
-    if (imgUrl && imgUrl.startsWith('/api/uploads/') && groupId && groupId !== 'demo-group') {
-      fetch(`/api/groups/${groupId}/uploads/delete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ url: imgUrl }),
-      }).catch(() => {});
+    if (imgUrl && newlyUploadedUrlsRef.current.has(imgUrl)) {
+      deleteUploadOnServer(imgUrl);
+      newlyUploadedUrlsRef.current.delete(imgUrl);
     }
     setImages((prev) => prev.filter((_, idx) => idx !== indexToRemove));
   };
 
   const handleRemoveAttachment = (indexToRemove: number) => {
     const att = attachments[indexToRemove];
-    if (att?.url && att.url.startsWith('/api/uploads/') && groupId && groupId !== 'demo-group') {
-      fetch(`/api/groups/${groupId}/uploads/delete`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
-        body: JSON.stringify({ url: att.url }),
-      }).catch(() => {});
+    if (att?.url && newlyUploadedUrlsRef.current.has(att.url)) {
+      deleteUploadOnServer(att.url);
+      newlyUploadedUrlsRef.current.delete(att.url);
     }
     setAttachments((prev) => prev.filter((_, idx) => idx !== indexToRemove));
   };
@@ -278,13 +299,13 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
         if (previewImage) {
           setPreviewImage(null);
         } else {
-          onClose();
+          handleCancelAndClose();
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose, previewImage]);
+  }, [isOpen, handleCancelAndClose, previewImage]);
 
   if (!isOpen) return null;
 
@@ -323,6 +344,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
       } else {
         await Promise.resolve(onSave(payload));
       }
+      newlyUploadedUrlsRef.current.clear();
       onClose();
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Не вдалося зберегти замітку');
@@ -332,9 +354,10 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
   };
 
   return (
+    <>
     <BottomSheetModal
       isOpen={isOpen}
-      onClose={onClose}
+      onClose={handleCancelAndClose}
       maxWidthClass="max-w-xl"
       ariaLabel={noteToEdit ? 'Редагувати замітку' : 'Створити замітку'}
     >
@@ -354,7 +377,8 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
             </div>
           </div>
           <button
-            onClick={onClose}
+            type="button"
+            onClick={handleCancelAndClose}
             className="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -444,7 +468,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
           <div className="space-y-2.5 pt-1">
             <div className="flex items-center justify-between gap-2 flex-wrap">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                <Paperclip className="w-4 h-4 text-brand-green" />
+                <Paperclip className="w-4 h-4 text-brand-green dark:text-emerald-400" />
                 <span>Файли та фото до замітки</span>
                 <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 font-bold">
                   {totalAttachments} / {MAX_ATTACHMENTS_COUNT}
@@ -477,7 +501,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
               }`}
             >
               {isProcessing ? (
-                <div className="flex items-center justify-center gap-2 py-3 text-brand-green">
+                <div className="flex items-center justify-center gap-2 py-3 text-brand-green dark:text-emerald-400">
                   <Loader2 className="w-5 h-5 animate-spin" />
                   <span className="text-xs font-semibold">Завантаження та обробка файлів...</span>
                 </div>
@@ -487,9 +511,9 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
                     type="button"
                     disabled={totalAttachments >= MAX_ATTACHMENTS_COUNT}
                     onClick={() => fileInputRef.current?.click()}
-                    className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-brand-green dark:hover:border-brand-green text-slate-800 dark:text-slate-200 text-xs font-bold shadow-xs flex items-center gap-1.5 transition-all disabled:opacity-40 cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-brand-green dark:hover:border-brand-green text-slate-800 dark:text-slate-200 text-xs font-bold shadow-sm flex items-center gap-1.5 transition-all disabled:opacity-40 cursor-pointer"
                   >
-                    <UploadCloud className="w-4 h-4 text-brand-green" />
+                    <UploadCloud className="w-4 h-4 text-brand-green dark:text-emerald-400" />
                     <span>
                       {totalAttachments >= MAX_ATTACHMENTS_COUNT
                         ? 'Досягнуто ліміту 10 файлів'
@@ -512,7 +536,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
                     className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 min-w-0"
                   >
                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                      <div className="w-8 h-8 rounded-lg bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
+                      <div className="w-8 h-8 rounded-lg bg-brand-green/10 text-brand-green dark:text-emerald-400 flex items-center justify-center shrink-0">
                         <FileText className="w-4 h-4" />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -543,7 +567,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
                 {images.map((imgUrl, index) => (
                   <div
                     key={index}
-                    className="relative group aspect-square rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-xs"
+                    className="relative group aspect-square rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 shadow-sm"
                   >
                     <img
                       src={imgUrl}
@@ -562,7 +586,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
                     </button>
 
                     {/* Image index badge */}
-                    <span className="absolute bottom-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-black/60 text-white backdrop-blur-xs">
+                    <span className="absolute bottom-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-black/60 text-white backdrop-blur-sm">
                       #{index + 1}
                     </span>
 
@@ -586,7 +610,7 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="aspect-square rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-brand-green dark:hover:border-emerald-500 bg-slate-50/50 dark:bg-slate-800/30 flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-brand-green transition-all"
+                    className="aspect-square rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 hover:border-brand-green dark:hover:border-emerald-500 bg-slate-50/50 dark:bg-slate-800/30 flex flex-col items-center justify-center gap-1 text-slate-400 hover:text-brand-green dark:hover:text-emerald-400 transition-all"
                     title="Додати ще файли"
                   >
                     <Plus className="w-5 h-5" />
@@ -598,25 +622,27 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
           </div>
 
           {/* Pinned toggle */}
-          <div className="flex items-center gap-2 pt-2">
-            <input
-              type="checkbox"
-              id="note-pinned"
-              checked={isPinned}
-              onChange={(e) => setIsPinned(e.target.checked)}
-              className="w-4 h-4 rounded text-brand-green focus:ring-brand-green border-slate-300"
-            />
-            <label htmlFor="note-pinned" className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1 cursor-pointer">
-              <Pin className="w-3.5 h-3.5 text-amber-500" />
-              <span>Закріпити замітку вгорі списку</span>
-            </label>
-          </div>
+          {canModerate && (
+            <div className="flex items-center gap-2 pt-2">
+              <input
+                type="checkbox"
+                id="note-pinned"
+                checked={isPinned}
+                onChange={(e) => setIsPinned(e.target.checked)}
+                className="w-4 h-4 rounded text-brand-green dark:text-emerald-400 focus:ring-brand-green border-slate-300"
+              />
+              <label htmlFor="note-pinned" className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1 cursor-pointer">
+                <Pin className="w-3.5 h-3.5 text-amber-500" />
+                <span>Закріпити замітку вгорі списку</span>
+              </label>
+            </div>
+          )}
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-slate-100 dark:border-slate-800 shrink-0">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCancelAndClose}
               className="px-4 py-2.5 rounded-xl text-xs font-semibold text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               Скасувати
@@ -633,11 +659,13 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
 
         </form>
 
-      {/* Enlarged Quick Preview Modal inside Editor */}
-      {previewImage && (
+    </BottomSheetModal>
+
+      {/* Enlarged Quick Preview Modal outside transformed BottomSheetModal */}
+      {previewImage && typeof document !== 'undefined' && createPortal(
         <div
           ref={quickPreviewBackdropRef}
-          className="fixed inset-0 z-[110] bg-black/85 sm:backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+          className="fixed inset-0 z-[180] bg-black/85 sm:backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
           onClick={() => setPreviewImage(null)}
         >
           <div
@@ -659,14 +687,14 @@ export const AddEditNoteModal: React.FC<AddEditNoteModalProps> = ({
             <button
               type="button"
               onClick={() => setPreviewImage(null)}
-              className="absolute -top-3 -right-3 p-2 rounded-full bg-slate-900/90 text-white hover:bg-slate-800 shadow-lg"
+              className="absolute -top-3 -right-3 p-2 rounded-full bg-slate-900/90 text-white hover:bg-slate-800 shadow-lg cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
-
-    </BottomSheetModal>
+    </>
   );
 };

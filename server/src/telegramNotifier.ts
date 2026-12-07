@@ -275,18 +275,17 @@ async function runNotificationTick(): Promise<void> {
             continue;
           }
 
-          const inserted = await withGroupTx(groupId, async (client) => {
-            const ins = await client.query<{ id: string }>(
-              `INSERT INTO telegram_notification_log (group_id, user_id, schedule_item_id, notify_date, lead_minutes)
-               VALUES ($1, $2, $3, $4::date, $5)
-               ON CONFLICT (user_id, schedule_item_id, notify_date, lead_minutes) DO NOTHING
-               RETURNING id`,
-              [groupId, member.user_id, item.id, evalRes.kyivDateStr, lead]
+          const alreadySent = await withGroupTx(groupId, async (client) => {
+            const existing = await client.query<{ id: string }>(
+              `SELECT id FROM telegram_notification_log
+               WHERE user_id = $1 AND schedule_item_id = $2 AND notify_date = $3::date AND lead_minutes = $4
+               LIMIT 1`,
+              [member.user_id, item.id, evalRes.kyivDateStr, lead]
             );
-            return ins.rows.length > 0;
+            return existing.rows.length > 0;
           });
 
-          if (!inserted) continue;
+          if (alreadySent) continue;
 
           const videoLinks: string[] = [];
           if (item.zoom_url) videoLinks.push(`<a href="${escapeHtml(item.zoom_url)}">Zoom</a>`);
@@ -304,7 +303,17 @@ async function runNotificationTick(): Promise<void> {
           if (videoLinks.length > 0) lines.push(`🔗 ${videoLinks.join(' • ')}`);
           lines.push(`🌐 <a href="${escapeHtml(`${config.appUrl}/g/${member.group_slug}`)}">Відкрити UniHub</a>`);
 
-          await sendTelegramBotMessage(member.telegram_id, lines.join('\n'));
+          const sendRes = await sendTelegramBotMessage(member.telegram_id, lines.join('\n'));
+          if (sendRes.ok) {
+            await withGroupTx(groupId, async (client) => {
+              await client.query(
+                `INSERT INTO telegram_notification_log (group_id, user_id, schedule_item_id, notify_date, lead_minutes)
+                 VALUES ($1, $2, $3, $4::date, $5)
+                 ON CONFLICT (user_id, schedule_item_id, notify_date, lead_minutes) DO NOTHING`,
+                [groupId, member.user_id, item.id, evalRes.kyivDateStr, lead]
+              );
+            }).catch(() => {});
+          }
         }
       }
     }

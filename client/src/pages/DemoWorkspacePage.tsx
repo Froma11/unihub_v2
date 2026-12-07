@@ -55,7 +55,7 @@ export const DemoWorkspacePage: React.FC = () => {
   if (loading || !group) {
     return (
       <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F14] flex flex-col items-center justify-center gap-3 font-comfortaa text-slate-500">
-        <Loader2 className="w-8 h-8 animate-spin text-brand-green" />
+        <Loader2 className="w-8 h-8 animate-spin text-brand-green dark:text-emerald-400" />
         <span className="text-xs font-bold">Завантаження демо-простору...</span>
       </div>
     );
@@ -178,7 +178,10 @@ export const DemoWorkspacePage: React.FC = () => {
                   ...t.comments,
                   {
                     id: `demo-cm-${Date.now()}`,
-                    authorNickname: 'Гість (Демо)',
+                    authorNickname: comment.isAnonymous ? 'Анонімний студент' : 'Гість (Демо)',
+                    authorId: comment.isAnonymous ? undefined : 'demo-guest',
+                    isAnonymous: Boolean(comment.isAnonymous),
+                    isMine: true,
                     text: comment.text,
                     rating: comment.rating,
                     createdAt: Date.now(),
@@ -198,7 +201,14 @@ export const DemoWorkspacePage: React.FC = () => {
     },
     onCreateListing: async (listing) => {
       setMarketplace((prev) => [
-        { ...listing, id: `demo-m-${Date.now()}`, status: 'open', createdAt: Date.now() },
+        {
+          ...listing,
+          id: `demo-m-${Date.now()}`,
+          authorId: listing.isAnonymous ? undefined : 'demo-guest',
+          isMine: true,
+          status: 'open',
+          createdAt: Date.now(),
+        },
         ...prev,
       ]);
     },

@@ -28,6 +28,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => 
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const inviteCode = searchParams.get('invite') || '';
+  const rawRedirect = searchParams.get('redirect') || '';
+  const safeRedirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '';
   const initialMode = searchParams.get('mode') === 'register' ? 'register' : defaultMode;
   const oauthError = searchParams.get('error');
 
@@ -47,11 +49,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => 
     if (user) {
       if (inviteCode) {
         navigate(`/join/${encodeURIComponent(inviteCode)}`, { replace: true });
+      } else if (safeRedirect) {
+        navigate(safeRedirect, { replace: true });
       } else {
         navigate('/workspaces', { replace: true });
       }
     }
-  }, [user, groups, inviteCode, navigate]);
+  }, [user, groups, inviteCode, safeRedirect, navigate]);
 
   useEffect(() => {
     if (!inviteCode) return;
@@ -68,6 +72,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => 
         const res = await loginTelegramWidget(tgUser, inviteCode || undefined);
         if (res.joinedGroupSlug) {
           navigate(`/g/${res.joinedGroupSlug}`, { replace: true });
+        } else if (safeRedirect) {
+          navigate(safeRedirect, { replace: true });
         } else {
           navigate('/workspaces', { replace: true });
         }
@@ -77,7 +83,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => 
         setTgLoading(false);
       }
     },
-    [inviteCode, loginTelegramWidget, navigate]
+    [inviteCode, safeRedirect, loginTelegramWidget, navigate]
   );
 
   // Check if returning via redirect fallback (#tgAuthResult=...)
@@ -111,6 +117,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => 
 
       if (res.joinedGroupSlug) {
         navigate(`/g/${res.joinedGroupSlug}`, { replace: true });
+      } else if (safeRedirect) {
+        navigate(safeRedirect, { replace: true });
       } else {
         navigate('/workspaces', { replace: true });
       }
@@ -201,7 +209,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => 
               }}
               className={`py-2 rounded-xl text-xs font-bold transition-all ${
                 mode === 'login'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -215,7 +223,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => 
               }}
               className={`py-2 rounded-xl text-xs font-bold transition-all ${
                 mode === 'register'
-                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs'
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
               }`}
             >
@@ -307,7 +315,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ defaultMode = 'login' }) => 
               {providers.google && (
                 <a
                   href={googleHref}
-                  className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-2.5 transition-all active:scale-[0.98] shadow-xs"
+                  className="w-full h-11 px-4 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-white dark:bg-slate-800/80 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center justify-center gap-2.5 transition-all active:scale-[0.98] shadow-sm"
                 >
                   <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
                     <path

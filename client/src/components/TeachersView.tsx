@@ -34,19 +34,20 @@ interface TeachersViewProps {
   isRegistered?: boolean;
   onNavigateProfile?: () => void;
   isAdmin?: boolean;
-  onToggleLike: (teacherId: string, voterId: string) => void;
-  onToggleDislike: (teacherId: string, voterId: string) => void;
+  onToggleLike: (teacherId: string, voterId: string) => void | Promise<unknown>;
+  onToggleDislike: (teacherId: string, voterId: string) => void | Promise<unknown>;
   onAddComment: (
     teacherId: string, 
     comment: { 
       text: string; 
       rating?: 'like' | 'dislike' | 'neutral'; 
       authorNickname?: string; 
-      authorId?: string; 
+      authorId?: string;
+      isAnonymous?: boolean;
     }
-  ) => void;
-  onDeleteComment: (teacherId: string, commentId: string) => void;
-  onUpdateTeacher: (teacherId: string, updates: Partial<TeacherProfile>) => void;
+  ) => void | Promise<unknown>;
+  onDeleteComment: (teacherId: string, commentId: string) => void | Promise<unknown>;
+  onUpdateTeacher: (teacherId: string, updates: Partial<TeacherProfile>) => void | Promise<unknown>;
   onAddTeacher?: (data: {
     name: string;
     fullName?: string;
@@ -59,8 +60,8 @@ interface TeachersViewProps {
     office?: string;
     notes?: string;
     subjects?: string[];
-  }) => void;
-  onDeleteTeacher?: (teacherId: string) => void;
+  }) => void | Promise<unknown>;
+  onDeleteTeacher?: (teacherId: string) => void | Promise<unknown>;
 }
 
 // Generate consistent beautiful gradient colors based on teacher name
@@ -227,6 +228,8 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   const [commentRating, setCommentRating] = useState<'like' | 'dislike' | 'neutral'>('like');
   const [isAnonymous, setIsAnonymous] = useState(false);
   const [isSubmittingComment, setIsSubmittingComment] = useState(false);
+  const [isSavingTeacher, setIsSavingTeacher] = useState(false);
+  const [teacherActionError, setTeacherActionError] = useState<string | null>(null);
 
   // Avatar upload ref for active teacher
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -271,7 +274,9 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
 
   // Open Edit Modal with pre-filled teacher details
   const handleOpenEdit = (t: TeacherProfile) => {
+    if (!isAdmin) return;
     if (!checkAuth('щоб редагувати контактні дані або поради про викладача')) return;
+    setTeacherActionError(null);
     setEditFullName(t.fullName || t.name);
     setEditDepartment(t.department || '');
     setEditSubjects(t.subjects ? t.subjects.join(', ') : '');
@@ -284,36 +289,48 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   };
 
   // Save Teacher edits
-  const handleSaveTeacherEdits = (e: React.FormEvent) => {
+  const handleSaveTeacherEdits = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeTeacher) return;
+    if (!activeTeacher || !isAdmin) return;
 
     const parsedSubjects = editSubjects
       .split(',')
       .map(s => s.trim())
       .filter(Boolean);
 
-    onUpdateTeacher(activeTeacher.id, {
-      fullName: editFullName.trim(),
-      name: editFullName.trim(),
-      department: editDepartment.trim(),
-      subjects: parsedSubjects,
-      email: editEmail.trim(),
-      telegram: editTelegram.trim(),
-      phone: editPhone.trim(),
-      office: editOffice.trim(),
-      notes: editNotes.trim(),
-    });
-
-    setIsEditModalOpen(false);
+    setIsSavingTeacher(true);
+    setTeacherActionError(null);
+    try {
+      await Promise.resolve(
+        onUpdateTeacher(activeTeacher.id, {
+          fullName: editFullName.trim(),
+          name: editFullName.trim(),
+          department: editDepartment.trim(),
+          subjects: parsedSubjects,
+          email: editEmail.trim(),
+          telegram: editTelegram.trim(),
+          phone: editPhone.trim(),
+          office: editOffice.trim(),
+          notes: editNotes.trim(),
+        })
+      );
+      setIsEditModalOpen(false);
+    } catch (err) {
+      setTeacherActionError(err instanceof Error ? err.message : 'Не вдалося зберегти зміни');
+    } finally {
+      setIsSavingTeacher(false);
+    }
   };
 
   // Avatar file upload for active teacher
   const handleAvatarFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isAdmin) return;
     const file = e.target.files?.[0];
     if (!file || !activeTeacher) return;
     compressImageFile(file, (compressedDataUrl) => {
-      onUpdateTeacher(activeTeacher.id, { avatarUrl: compressedDataUrl });
+      Promise.resolve(onUpdateTeacher(activeTeacher.id, { avatarUrl: compressedDataUrl })).catch((err) => {
+        alert(err instanceof Error ? err.message : 'Не вдалося оновити фото');
+      });
     });
     e.target.value = '';
   };
@@ -329,8 +346,9 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   };
 
   // Create new teacher
-  const handleCreateTeacher = (e: React.FormEvent) => {
+  const handleCreateTeacher = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isAdmin) return;
     const rawName = addFullName.trim();
     if (!rawName) return;
 
@@ -339,46 +357,61 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
       .map(s => s.trim())
       .filter(Boolean);
 
-    onAddTeacher?.({
-      name: rawName,
-      fullName: rawName,
-      avatarUrl: addAvatarUrl,
-      department: addDepartment.trim() || undefined,
-      subjects: parsedSubjects,
-      email: addEmail.trim() || undefined,
-      telegram: addTelegram.trim() || undefined,
-      phone: addPhone.trim() || undefined,
-      office: addOffice.trim() || undefined,
-      notes: addNotes.trim() || undefined,
-    });
+    setIsSavingTeacher(true);
+    setTeacherActionError(null);
+    try {
+      await Promise.resolve(
+        onAddTeacher?.({
+          name: rawName,
+          fullName: rawName,
+          avatarUrl: addAvatarUrl,
+          department: addDepartment.trim() || undefined,
+          subjects: parsedSubjects,
+          email: addEmail.trim() || undefined,
+          telegram: addTelegram.trim() || undefined,
+          phone: addPhone.trim() || undefined,
+          office: addOffice.trim() || undefined,
+          notes: addNotes.trim() || undefined,
+        })
+      );
 
-    setAddFullName('');
-    setAddDepartment('');
-    setAddSubjects('');
-    setAddEmail('');
-    setAddTelegram('');
-    setAddPhone('');
-    setAddOffice('');
-    setAddNotes('');
-    setAddAvatarUrl(undefined);
-    setIsAddModalOpen(false);
+      setAddFullName('');
+      setAddDepartment('');
+      setAddSubjects('');
+      setAddEmail('');
+      setAddTelegram('');
+      setAddPhone('');
+      setAddOffice('');
+      setAddNotes('');
+      setAddAvatarUrl(undefined);
+      setIsAddModalOpen(false);
+    } catch (err) {
+      setTeacherActionError(err instanceof Error ? err.message : 'Не вдалося додати викладача');
+    } finally {
+      setIsSavingTeacher(false);
+    }
   };
 
   // Submit comment
-  const handleSubmitComment = (e: React.FormEvent) => {
+  const handleSubmitComment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!checkAuth('щоб залишати відгуки про викладачів')) return;
     if (!activeTeacher || !commentText.trim()) return;
 
     setIsSubmittingComment(true);
     try {
-      onAddComment(activeTeacher.id, {
-        text: commentText.trim(),
-        rating: commentRating,
-        authorNickname: isAnonymous ? 'Анонімний студент' : currentUserNickname || 'Студент',
-        authorId: currentUserId,
-      });
+      await Promise.resolve(
+        onAddComment(activeTeacher.id, {
+          text: commentText.trim(),
+          rating: commentRating,
+          authorNickname: isAnonymous ? 'Анонімний студент' : currentUserNickname || 'Студент',
+          authorId: currentUserId,
+          isAnonymous,
+        })
+      );
       setCommentText('');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Не вдалося опублікувати відгук');
     } finally {
       setIsSubmittingComment(false);
     }
@@ -400,89 +433,89 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
     const likesCount = activeTeacher.likes?.length || 0;
     const dislikesCount = activeTeacher.dislikes?.length || 0;
     const totalVotes = likesCount + dislikesCount;
-    const hasLiked = Boolean(
-      activeTeacher.likes?.includes(currentUserId) ||
-      (currentUserId === 'student_1789435888788_0ifp90' && activeTeacher.likes?.includes('student_1792026240753_59hdm8'))
-    );
-    const hasDisliked = Boolean(
-      activeTeacher.dislikes?.includes(currentUserId) ||
-      (currentUserId === 'student_1789435888788_0ifp90' && activeTeacher.dislikes?.includes('student_1792026240753_59hdm8'))
-    );
+    const hasLiked = Boolean(currentUserId && activeTeacher.likes?.includes(currentUserId));
+    const hasDisliked = Boolean(currentUserId && activeTeacher.dislikes?.includes(currentUserId));
     const likePercent = totalVotes > 0 ? Math.round((likesCount / totalVotes) * 100) : null;
 
     return (
-      <div className="space-y-6 animate-fade-in pb-12">
+      <div className="space-y-6 animate-fade-in pb-4">
         {/* Top Back Navigation Bar */}
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setSelectedTeacherId(null)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:border-brand-green transition-all shadow-xs group cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold hover:border-brand-green transition-all shadow-sm group cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4 text-brand-green group-hover:-translate-x-1 transition-transform" />
+            <ArrowLeft className="w-4 h-4 text-brand-green dark:text-emerald-400 group-hover:-translate-x-1 transition-transform" />
             <span>Назад до всіх викладачів</span>
           </button>
 
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => handleOpenEdit(activeTeacher)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-green hover:text-white text-xs font-bold transition-all cursor-pointer shadow-xs"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>Редагувати дані</span>
-            </button>
+          {isAdmin && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleOpenEdit(activeTeacher)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-brand-green hover:text-white text-xs font-bold transition-all cursor-pointer shadow-sm"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Редагувати дані</span>
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (window.confirm(`Ви дійсно бажаєте видалити викладача «${activeTeacher.fullName || activeTeacher.name}»?`)) {
-                  onDeleteTeacher?.(activeTeacher.id);
-                  setSelectedTeacherId(null);
-                }
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-xs font-bold transition-all cursor-pointer shadow-xs border border-rose-200/60 dark:border-rose-900/40"
-              title="Видалити профіль викладача"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Видалити</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() => {
+                  if (window.confirm(`Ви дійсно бажаєте видалити викладача «${activeTeacher.fullName || activeTeacher.name}»?`)) {
+                    Promise.resolve(onDeleteTeacher?.(activeTeacher.id))
+                      .then(() => setSelectedTeacherId(null))
+                      .catch((err) => alert(err instanceof Error ? err.message : 'Не вдалося видалити викладача'));
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-xs font-bold transition-all cursor-pointer shadow-sm border border-rose-200/60 dark:border-rose-900/40"
+                title="Видалити профіль викладача"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Видалити</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Hero Card */}
         <div className="relative overflow-hidden rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 sm:p-8 shadow-card">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
-            {/* Avatar with Camera upload button */}
+            {/* Avatar with Camera upload button (Admin/Moderator only) */}
             <div className="relative group shrink-0">
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleAvatarFileChange}
-                accept="image/*"
-                className="hidden"
-              />
+              {isAdmin && (
+                <input
+                  type="file"
+                  ref={fileInputRef}
+                  onChange={handleAvatarFileChange}
+                  accept="image/*"
+                  className="hidden"
+                />
+              )}
               <div 
-                onClick={() => fileInputRef.current?.click()}
-                className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl overflow-hidden shadow-md ring-4 ring-slate-100 dark:ring-slate-800 cursor-pointer relative"
-                title="Натисніть для завантаження фото викладача"
+                onClick={isAdmin ? () => fileInputRef.current?.click() : undefined}
+                className={`w-28 h-28 sm:w-32 sm:h-32 rounded-3xl overflow-hidden shadow-md ring-4 ring-slate-100 dark:ring-slate-800 relative ${isAdmin ? 'cursor-pointer' : ''}`}
+                title={isAdmin ? 'Натисніть для завантаження фото викладача' : activeTeacher.name}
               >
                 {activeTeacher.avatarUrl ? (
                   <img
                     src={activeTeacher.avatarUrl}
                     alt={activeTeacher.name}
-                    className="w-full h-full object-cover transition-transform group-hover:scale-105"
+                    className={`w-full h-full object-cover ${isAdmin ? 'transition-transform group-hover:scale-105' : ''}`}
                   />
                 ) : (
                   <div className={`w-full h-full bg-gradient-to-br ${getAvatarGradient(activeTeacher.name)} flex items-center justify-center text-white font-extrabold text-3xl sm:text-4xl shadow-inner`}>
                     {getTeacherInitials(activeTeacher.name)}
                   </div>
                 )}
-                {/* Overlay on hover */}
-                <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[10px] font-bold transition-opacity backdrop-blur-[2px]">
-                  <Camera className="w-6 h-6 mb-1" />
-                  <span>Змінити фото</span>
-                </div>
+                {isAdmin && (
+                  <div className="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 flex flex-col items-center justify-center text-white text-[10px] font-bold transition-opacity backdrop-blur-[2px]">
+                    <Camera className="w-6 h-6 mb-1" />
+                    <span>Змінити фото</span>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -528,7 +561,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       if (!checkAuth('щоб оцінювати викладачів та ставити лайки')) return;
                       onToggleLike(activeTeacher.id, currentUserId);
                     }}
-                    className={`px-4 py-2 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95 ${
+                    className={`px-4 py-2 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95 ${
                       hasLiked
                         ? 'bg-emerald-500 text-white shadow-emerald-500/20'
                         : 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 border border-emerald-200 dark:border-emerald-800'
@@ -546,7 +579,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       if (!checkAuth('щоб оцінювати викладачів та ставити дизлайки')) return;
                       onToggleDislike(activeTeacher.id, currentUserId);
                     }}
-                    className={`px-4 py-2 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs active:scale-95 ${
+                    className={`px-4 py-2 rounded-2xl font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95 ${
                       hasDisliked
                         ? 'bg-rose-500 text-white shadow-rose-500/20'
                         : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 border border-rose-200 dark:border-rose-800'
@@ -582,21 +615,23 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 shadow-card space-y-4">
               <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <Mail className="w-4 h-4 text-brand-green" />
+                  <Mail className="w-4 h-4 text-brand-green dark:text-emerald-400" />
                   <span>Контактні дані</span>
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => handleOpenEdit(activeTeacher)}
-                  className="text-xs text-brand-green hover:underline font-semibold cursor-pointer"
-                >
-                  Змінити
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(activeTeacher)}
+                    className="text-xs text-brand-green dark:text-emerald-400 hover:underline font-semibold cursor-pointer"
+                  >
+                    Змінити
+                  </button>
+                )}
               </div>
 
               <div className="space-y-2.5">
                 {/* Email */}
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/80 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-xl bg-blue-50 dark:bg-blue-950/40 text-blue-600 flex items-center justify-center shrink-0">
                       <Mail className="w-3.5 h-3.5" />
@@ -612,7 +647,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                     <button
                       type="button"
                       onClick={() => handleCopy(activeTeacher.email!, 'email')}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-brand-green hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-brand-green dark:hover:text-emerald-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors"
                       title="Скопіювати пошту"
                     >
                       {copiedField === 'email' ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
@@ -621,7 +656,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 </div>
 
                 {/* Telegram */}
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/80 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-xl bg-sky-50 dark:bg-sky-950/40 text-sky-500 flex items-center justify-center shrink-0">
                       <Send className="w-3.5 h-3.5" />
@@ -661,7 +696,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 </div>
 
                 {/* Phone */}
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/80 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-600 flex items-center justify-center shrink-0">
                       <Phone className="w-3.5 h-3.5" />
@@ -686,7 +721,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 </div>
 
                 {/* Office / Cabinet */}
-                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800 flex items-center justify-between gap-2">
+                <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/80 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 flex items-center justify-center shrink-0">
                       <MapPin className="w-3.5 h-3.5" />
@@ -709,13 +744,15 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                   <Award className="w-4 h-4 text-amber-500" />
                   <span>Поради та особливості пар</span>
                 </h3>
-                <button
-                  type="button"
-                  onClick={() => handleOpenEdit(activeTeacher)}
-                  className="text-xs text-amber-600 hover:underline font-semibold cursor-pointer"
-                >
-                  Додати пораду
-                </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEdit(activeTeacher)}
+                    className="text-xs text-amber-600 dark:text-amber-400 hover:underline font-semibold cursor-pointer"
+                  >
+                    Додати пораду
+                  </button>
+                )}
               </div>
 
               {activeTeacher.notes ? (
@@ -724,7 +761,9 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 </p>
               ) : (
                 <div className="py-4 text-center text-xs text-slate-400 italic">
-                  Поки немає збережених приміток. Натисніть «Додати пораду», щоб поділитися особливостями викладача (як приймає іспити, чи відмічає присутність тощо).
+                  {isAdmin
+                    ? 'Поки немає збережених приміток. Натисніть «Додати пораду», щоб поділитися особливостями викладача.'
+                    : 'Поки немає збережених приміток від старости або модераторів.'}
                 </div>
               )}
             </div>
@@ -735,7 +774,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             
             {/* Add Comment Card / Locked Banner for Unregistered Users */}
             {!isRegistered ? (
-              <div className="rounded-3xl bg-linear-to-br from-emerald-500/10 via-slate-50 to-teal-500/10 dark:from-emerald-950/30 dark:via-slate-900 dark:to-teal-950/30 border border-emerald-500/20 dark:border-emerald-500/30 p-5 sm:p-6 shadow-card space-y-4">
+              <div className="rounded-3xl bg-gradient-to-br from-emerald-500/10 via-slate-50 to-teal-500/10 dark:from-emerald-950/30 dark:via-slate-900 dark:to-teal-950/30 border border-emerald-500/20 dark:border-emerald-500/30 p-5 sm:p-6 shadow-card space-y-4">
                 <div className="flex items-start gap-3.5">
                   <div className="w-10 h-10 rounded-2xl bg-brand-green/20 dark:bg-emerald-950/60 text-brand-green dark:text-emerald-400 flex items-center justify-center shrink-0">
                     <UserCheck className="w-5 h-5" />
@@ -754,12 +793,12 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 <div className="p-3.5 rounded-2xl bg-white/80 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 text-xs space-y-1.5 text-slate-700 dark:text-slate-200">
                   <div className="font-bold text-[11px] text-brand-green dark:text-emerald-400 uppercase tracking-wide flex items-center gap-1.5">
                     <GraduationCap className="w-3.5 h-3.5" />
-                    <span>Де і як створити профіль:</span>
+                    <span>Як отримати повний доступ:</span>
                   </div>
                   <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1 pt-0.5">
-                    <div>1. Перейдіть у вкладку <strong>«Профіль»</strong> (або <strong>«Налаштування»</strong>).</div>
-                    <div>2. Введіть свій нікнейм або ім'я та встановіть особистий 4-значний PIN-код.</div>
-                    <div>3. Натисніть <strong>«Зареєструватися»</strong> (або «Увійти»).</div>
+                    <div>1. Натисніть кнопку входу нижче, щоб відкрити авторизацію.</div>
+                    <div>2. Увійдіть за 10 секунд через <strong>Google</strong>, <strong>Telegram</strong> або <strong>Email</strong>.</div>
+                    <div>3. Повертайтеся до простору вашої групи та залишайте відгуки.</div>
                   </div>
                 </div>
 
@@ -779,7 +818,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             ) : (
               <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-5 sm:p-6 shadow-card space-y-4">
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                  <MessageCircle className="w-4 h-4 text-brand-green" />
+                  <MessageCircle className="w-4 h-4 text-brand-green dark:text-emerald-400" />
                   <span>Залишити відгук про викладача</span>
                 </h3>
 
@@ -801,7 +840,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                         onClick={() => setCommentRating('like')}
                         className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                           commentRating === 'like'
-                            ? 'bg-emerald-500 text-white shadow-xs'
+                            ? 'bg-emerald-500 text-white shadow-sm'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                         }`}
                       >
@@ -814,7 +853,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                         onClick={() => setCommentRating('neutral')}
                         className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                           commentRating === 'neutral'
-                            ? 'bg-slate-700 dark:bg-slate-600 text-white shadow-xs'
+                            ? 'bg-slate-700 dark:bg-slate-600 text-white shadow-sm'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                         }`}
                       >
@@ -826,7 +865,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                         onClick={() => setCommentRating('dislike')}
                         className={`h-8 sm:h-9 px-2.5 sm:px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
                           commentRating === 'dislike'
-                            ? 'bg-rose-500 text-white shadow-xs'
+                            ? 'bg-rose-500 text-white shadow-sm'
                             : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
                         }`}
                       >
@@ -843,7 +882,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                           type="checkbox"
                           checked={isAnonymous}
                           onChange={(e) => setIsAnonymous(e.target.checked)}
-                          className="rounded text-brand-green focus:ring-0"
+                          className="rounded text-brand-green dark:text-emerald-400 focus:ring-0"
                         />
                         <span>Анонімно</span>
                       </label>
@@ -851,7 +890,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                       <button
                         type="submit"
                         disabled={isSubmittingComment || !commentText.trim()}
-                        className="px-4 py-2 rounded-xl bg-brand-green hover:bg-emerald-600 disabled:opacity-50 text-white font-bold text-xs transition-all shadow-xs flex items-center gap-1.5 cursor-pointer shrink-0"
+                        className="px-4 py-2 rounded-xl bg-brand-green hover:bg-emerald-600 disabled:opacity-50 text-white font-bold text-xs transition-all shadow-sm flex items-center gap-1.5 cursor-pointer shrink-0"
                       >
                         <Send className="w-3.5 h-3.5" />
                         <span>Опублікувати</span>
@@ -876,25 +915,27 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                   {activeTeacher.comments.map(c => {
                     const isOwnComment = Boolean(
                       isRegistered && (
-                        (currentUserId && c.authorId && c.authorId === currentUserId) ||
-                        (currentUserNickname && c.authorNickname && c.authorNickname === currentUserNickname && !c.authorNickname.includes('Анонім'))
+                        c.isMine ||
+                        (currentUserId && c.authorId && c.authorId === currentUserId)
                       )
                     );
+                    const canDeleteComment = isOwnComment || isAdmin;
+                    const displayNick = c.isAnonymous ? 'Анонімний студент' : (c.authorNickname || 'Студент');
                     return (
                       <div
                         key={c.id}
-                        className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs space-y-2 animate-fade-in"
+                        className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-2 animate-fade-in"
                       >
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2">
                             <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-bold text-xs flex items-center justify-center">
-                              {c.authorNickname?.[0]?.toUpperCase() || 'С'}
+                              {displayNick[0]?.toUpperCase() || 'С'}
                             </div>
                             <div>
                               <div className="text-xs font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                                <span>{c.authorNickname}</span>
+                                <span>{displayNick}</span>
                                 {isOwnComment && (
-                                  <span className="px-1.5 py-0.2 rounded-md bg-brand-lightGreen dark:bg-emerald-950/50 text-brand-green dark:text-emerald-400 text-[9px] font-extrabold">
+                                  <span className="px-1.5 py-0.5 rounded-md bg-brand-lightGreen dark:bg-emerald-950/50 text-brand-green dark:text-emerald-400 text-[9px] font-extrabold">
                                     Ви
                                   </span>
                                 )}
@@ -919,16 +960,18 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                               </span>
                             )}
 
-                            {isOwnComment && (
+                            {canDeleteComment && (
                               <button
                                 type="button"
                                 onClick={() => {
-                                  if (window.confirm('Ви впевнені, що хочете видалити свій відгук?')) {
-                                    onDeleteComment(activeTeacher.id, c.id);
+                                  if (window.confirm('Ви впевнені, що хочете видалити цей відгук?')) {
+                                    Promise.resolve(onDeleteComment(activeTeacher.id, c.id)).catch((err) => {
+                                      alert(err instanceof Error ? err.message : 'Не вдалося видалити відгук');
+                                    });
                                   }
                                 }}
                                 className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg transition-colors cursor-pointer hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                                title="Видалити мій коментар"
+                                title={isOwnComment ? 'Видалити мій коментар' : 'Видалити коментар (модератор)'}
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
@@ -976,7 +1019,12 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSaveTeacherEdits} className="space-y-3">
+            <form onSubmit={(e) => void handleSaveTeacherEdits(e)} className="space-y-3">
+                {teacherActionError && (
+                  <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 text-xs font-bold">
+                    {teacherActionError}
+                  </div>
+                )}
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                     Повне ПІБ викладача
@@ -1115,9 +1163,10 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                     </button>
                     <button
                       type="submit"
-                      className="px-5 py-2 rounded-xl bg-brand-green hover:bg-emerald-600 text-white font-bold text-xs transition-all shadow-xs cursor-pointer"
+                      disabled={isSavingTeacher}
+                      className="px-5 py-2 rounded-xl bg-brand-green hover:bg-emerald-600 disabled:opacity-50 text-white font-bold text-xs transition-all shadow-sm cursor-pointer"
                     >
-                      Зберегти зміни
+                      {isSavingTeacher ? 'Збереження...' : 'Зберегти зміни'}
                     </button>
                   </div>
                 </div>
@@ -1140,7 +1189,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
   // DIRECTORY / GRID VIEW OF ALL TEACHERS
   // -------------------------------------------------------------
   return (
-    <div className="space-y-6 animate-fade-in pb-12">
+    <div className="space-y-6 animate-fade-in pb-4">
       {/* Header Banner */}
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 sm:p-8 shadow-card">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -1159,33 +1208,32 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
 
           {/* Quick Metrics & Add Teacher */}
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center min-w-[75px]">
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/80 text-center min-w-[75px]">
               <div className="text-base font-black text-slate-900 dark:text-white">{teachers.length}</div>
               <div className="text-[10px] text-slate-400 font-medium">Викладачів</div>
             </div>
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center min-w-[75px]">
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/80 text-center min-w-[75px]">
               <div className="text-base font-black text-emerald-600 dark:text-emerald-400">👍 {totalLikes}</div>
               <div className="text-[10px] text-slate-400 font-medium">Лайків</div>
             </div>
-            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 text-center min-w-[75px]">
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/80 text-center min-w-[75px]">
               <div className="text-base font-black text-sky-600 dark:text-sky-400">💬 {totalComments}</div>
               <div className="text-[10px] text-slate-400 font-medium">Відгуків</div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                if (!isRegistered && !isAdmin) {
-                  checkAuth('щоб додавати нових викладачів до бази');
-                  return;
-                }
-                setIsAddModalOpen(true);
-              }}
-              className="px-4 py-3 rounded-2xl bg-brand-green hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-brand-green/20 transition-all cursor-pointer active:scale-95 shrink-0"
-            >
-              <UserPlus className="w-4 h-4" />
-              <span>Додати викладача</span>
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTeacherActionError(null);
+                  setIsAddModalOpen(true);
+                }}
+                className="px-4 py-3 rounded-2xl bg-brand-green hover:bg-emerald-600 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-brand-green/20 transition-all cursor-pointer active:scale-95 shrink-0"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>Додати викладача</span>
+              </button>
+            )}
           </div>
         </div>
 
@@ -1219,7 +1267,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
               onClick={() => setSortMode('rating')}
               className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 sortMode === 'rating'
-                  ? 'bg-brand-green text-white shadow-xs'
+                  ? 'bg-brand-green text-white shadow-sm'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
               }`}
             >
@@ -1230,7 +1278,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
               onClick={() => setSortMode('comments')}
               className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 sortMode === 'comments'
-                  ? 'bg-brand-green text-white shadow-xs'
+                  ? 'bg-brand-green text-white shadow-sm'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
               }`}
             >
@@ -1241,7 +1289,7 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
               onClick={() => setSortMode('name')}
               className={`px-3 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
                 sortMode === 'name'
-                  ? 'bg-brand-green text-white shadow-xs'
+                  ? 'bg-brand-green text-white shadow-sm'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200'
               }`}
             >
@@ -1382,14 +1430,19 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 : 'Список викладачів порожній. Ви можете додати першого викладача прямо зараз.'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsAddModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-brand-green hover:bg-emerald-600 text-white font-bold text-xs shadow-xs transition-all cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4" />
-            <span>Додати викладача</span>
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setTeacherActionError(null);
+                setIsAddModalOpen(true);
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-brand-green hover:bg-emerald-600 text-white font-bold text-xs shadow-sm transition-all cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>Додати викладача</span>
+            </button>
+          )}
         </div>
       )}
 
@@ -1421,9 +1474,14 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
             </button>
           </div>
 
-            <form onSubmit={handleCreateTeacher} className="space-y-4">
+            <form onSubmit={(e) => void handleCreateTeacher(e)} className="space-y-4">
+              {teacherActionError && (
+                <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-600 dark:text-rose-300 text-xs font-bold">
+                  {teacherActionError}
+                </div>
+              )}
               {/* Avatar Uploader Preview */}
-              <div className="flex items-center gap-4 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-800">
+              <div className="flex items-center gap-4 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/80">
                 <input
                   type="file"
                   ref={addFileInputRef}
@@ -1594,9 +1652,10 @@ export const TeachersView: React.FC<TeachersViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl bg-brand-green hover:bg-emerald-600 text-white font-bold text-xs transition-all shadow-xs cursor-pointer"
+                  disabled={isSavingTeacher}
+                  className="px-5 py-2 rounded-xl bg-brand-green hover:bg-emerald-600 disabled:opacity-50 text-white font-bold text-xs transition-all shadow-sm cursor-pointer"
                 >
-                  Створити профіль
+                  {isSavingTeacher ? 'Створення...' : 'Створити профіль'}
                 </button>
               </div>
             </form>

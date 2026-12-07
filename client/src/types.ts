@@ -123,6 +123,7 @@ export interface MarketplaceItem {
   authorName: string;
   authorId?: string;
   isAnonymous?: boolean;
+  isMine?: boolean;
   status: MarketplaceStatus;
   createdAt: number;
   updatedAt?: number;
@@ -132,6 +133,8 @@ export interface TeacherComment {
   id: string;
   authorNickname: string;
   authorId?: string;
+  isAnonymous?: boolean;
+  isMine?: boolean;
   text: string;
   createdAt: number;
   rating?: 'like' | 'dislike' | 'neutral';

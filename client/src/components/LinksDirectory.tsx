@@ -70,6 +70,7 @@ export interface UniqueSubjectGroup {
   key: string;
   name: string;
   teacher: string;
+  room: string;
   zoomUrl: string;
   meetUrl: string;
   teamsUrl?: string;
@@ -176,6 +177,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
         key,
         name: d.name.trim(),
         teacher: d.teacher || '',
+        room: d.room || '',
         zoomUrl: d.zoomUrl || '',
         meetUrl: d.meetUrl || '',
         teamsUrl: d.teamsUrl || '',
@@ -193,6 +195,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
           weekType: 'all',
           name: d.name.trim(),
           teacher: d.teacher || '',
+          room: d.room || '',
           zoomUrl: d.zoomUrl || '',
           meetUrl: d.meetUrl || '',
           teamsUrl: d.teamsUrl || '',
@@ -235,6 +238,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
             key,
             name: item.name.trim(),
             teacher: item.teacher || '',
+            room: item.room || '',
             zoomUrl: item.zoomUrl || '',
             meetUrl: item.meetUrl || '',
             teamsUrl: item.teamsUrl || '',
@@ -252,6 +256,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
           const group = map.get(key)!;
           group.scheduleSlots.push(slotInfo);
           if (!group.subgroupId && itemSubgroupId) group.subgroupId = itemSubgroupId;
+          if (!group.room && item.room) group.room = item.room;
           if (!group.zoomUrl && item.zoomUrl) {
             group.zoomUrl = item.zoomUrl;
             group.defaultZoomUrl = item.zoomUrl;
@@ -304,6 +309,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
     classroom: string; 
     name: string; 
     teacher: string; 
+    room: string;
     isPerDayMode: boolean;
     videoPlatform: 'zoom' | 'meet' | 'teams' | 'none';
   }>>({});
@@ -317,7 +323,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
   // Sync localLinks & slotZooms & slotMeets & slotTeams with uniqueSubjects
   React.useEffect(() => {
     setLocalLinks(prev => {
-      const next: Record<string, { zoom: string; meet: string; teams: string; classroom: string; name: string; teacher: string; isPerDayMode: boolean; videoPlatform: 'zoom' | 'meet' | 'teams' | 'none' }> = {};
+      const next: Record<string, { zoom: string; meet: string; teams: string; classroom: string; name: string; teacher: string; room: string; isPerDayMode: boolean; videoPlatform: 'zoom' | 'meet' | 'teams' | 'none' }> = {};
       uniqueSubjects.forEach(group => {
         const prevItem = prev[group.key];
         const defaultPlatform: 'zoom' | 'meet' | 'teams' | 'none' = group.defaultTeamsUrl?.trim()
@@ -335,6 +341,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
           classroom: prevItem?.classroom !== undefined ? prevItem.classroom : group.defaultClassroomUrl,
           name: prevItem?.name !== undefined ? prevItem.name : group.name,
           teacher: prevItem?.teacher !== undefined ? prevItem.teacher : group.teacher,
+          room: prevItem?.room !== undefined ? prevItem.room : group.room,
           isPerDayMode: prevItem?.isPerDayMode !== undefined ? prevItem.isPerDayMode : group.hasDifferentZoomLinks,
           videoPlatform: prevItem?.videoPlatform !== undefined ? prevItem.videoPlatform : defaultPlatform,
         };
@@ -423,6 +430,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
     if (isEditMode) {
       if (local.name.trim() !== group.name.trim()) return true;
       if (local.teacher.trim() !== group.teacher.trim()) return true;
+      if ((local.room || '').trim() !== (group.room || '').trim()) return true;
     }
 
     if (local.isPerDayMode !== group.hasDifferentZoomLinks) return true;
@@ -446,9 +454,13 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
         if (sanitizeUrl(slotTeamsVal) !== sanitizeUrl(slot.teamsUrl || '')) return true;
       }
     } else {
-      if (local.videoPlatform === 'zoom' && sanitizeUrl(local.zoom) !== sanitizeUrl(group.defaultZoomUrl)) return true;
-      if (local.videoPlatform === 'meet' && sanitizeUrl(local.meet) !== sanitizeUrl(group.defaultMeetUrl)) return true;
-      if (local.videoPlatform === 'teams' && sanitizeUrl(local.teams) !== sanitizeUrl(group.defaultTeamsUrl || '')) return true;
+      if (local.videoPlatform === 'none') {
+        if (group.defaultZoomUrl || group.defaultMeetUrl || group.defaultTeamsUrl) return true;
+      } else {
+        if (sanitizeUrl(local.zoom) !== sanitizeUrl(group.defaultZoomUrl)) return true;
+        if (sanitizeUrl(local.meet) !== sanitizeUrl(group.defaultMeetUrl)) return true;
+        if (sanitizeUrl(local.teams) !== sanitizeUrl(group.defaultTeamsUrl || '')) return true;
+      }
     }
 
     if (sanitizeUrl(local.classroom) !== sanitizeUrl(group.defaultClassroomUrl)) return true;
@@ -475,6 +487,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
         classroom: group.defaultClassroomUrl,
         name: group.name,
         teacher: group.teacher,
+        room: group.room,
         isPerDayMode: group.hasDifferentZoomLinks,
         videoPlatform: defaultPlatform,
       }
@@ -598,11 +611,11 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
     const local = localLinks[group.key];
     if (!local) return;
 
-    // 1. Sanitize URLs based on selected platform
+    // 1. Preserve all non-empty URLs across Zoom, Meet & Teams unless explicitly switched to 'none'
     const platform = local.videoPlatform || 'none';
-    const sanitizedZoom = platform === 'zoom' ? sanitizeUrl(local.zoom) : '';
-    const sanitizedMeet = platform === 'meet' ? sanitizeUrl(local.meet) : '';
-    const sanitizedTeams = platform === 'teams' ? sanitizeUrl(local.teams) : '';
+    const sanitizedZoom = platform === 'none' ? '' : sanitizeUrl(local.zoom);
+    const sanitizedMeet = platform === 'none' ? '' : sanitizeUrl(local.meet);
+    const sanitizedTeams = platform === 'none' ? '' : sanitizeUrl(local.teams);
     const sanitizedClassroom = sanitizeUrl(local.classroom);
 
     // 2. Validate URLs
@@ -666,6 +679,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
 
     const newName = isEditMode ? (local.name.trim() || group.name) : group.name;
     const newTeacher = isEditMode ? local.teacher.trim() : group.teacher;
+    const newRoom = isEditMode ? (local.room || '').trim() : group.room;
 
     if (local.isPerDayMode) {
       // Per-day mode: save each slot's specific links
@@ -678,6 +692,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
           ...fullItem,
           name: newName,
           teacher: newTeacher,
+          room: newRoom,
           zoomUrl: slotZoom,
           meetUrl: slotMeet,
           teamsUrl: slotTeam,
@@ -698,6 +713,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
           ...fullItem,
           name: newName,
           teacher: newTeacher,
+          room: newRoom,
           zoomUrl: sanitizedZoom,
           meetUrl: sanitizedMeet,
           teamsUrl: sanitizedTeams,
@@ -712,6 +728,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
           ...group.sampleItem,
           name: newName,
           teacher: newTeacher,
+          room: newRoom,
           zoomUrl: sanitizedZoom,
           meetUrl: sanitizedMeet,
           teamsUrl: sanitizedTeams,
@@ -727,6 +744,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
         id: group.sampleItem.id,
         name: newName,
         teacher: newTeacher,
+        room: newRoom,
         zoomUrl: sanitizedZoom,
         meetUrl: sanitizedMeet,
         teamsUrl: sanitizedTeams,
@@ -741,6 +759,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
         ...local,
         name: newName,
         teacher: newTeacher,
+        room: newRoom,
         zoom: sanitizedZoom,
         meet: sanitizedMeet,
         teams: sanitizedTeams,
@@ -795,7 +814,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-card space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-brand-lightGreen dark:bg-emerald-950/40 text-brand-green flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-brand-lightGreen dark:bg-emerald-950/40 text-brand-green dark:text-emerald-400 flex items-center justify-center shrink-0">
               <Link2 className="w-5 h-5" />
             </div>
             <div>
@@ -816,14 +835,14 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                   <button
                     type="button"
                     onClick={() => setIsEditMode(!isEditMode)}
-                    className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-xs cursor-pointer ${
+                    className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-sm cursor-pointer ${
                       isEditMode
                         ? 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/20 ring-2 ring-amber-400/40'
                         : 'bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200'
                     }`}
                     title={isEditMode ? 'Завершити редагування назв та викладачів' : 'Редагувати назви предметів та викладачів'}
                   >
-                    {isEditMode ? <Check className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5 text-brand-green" />}
+                    {isEditMode ? <Check className="w-3.5 h-3.5" /> : <Edit3 className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" />}
                     <span>{isEditMode ? 'Готово' : 'Редагувати дані'}</span>
                   </button>
                 )}
@@ -900,7 +919,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
           <button
             type="button"
             onClick={isAllExpanded ? collapseAll : expandAll}
-            className="text-xs font-bold text-slate-500 hover:text-brand-green flex items-center gap-1.5 cursor-pointer ml-auto transition-colors"
+            className="text-xs font-bold text-slate-500 hover:text-brand-green dark:hover:text-emerald-400 flex items-center gap-1.5 cursor-pointer ml-auto transition-colors"
           >
             <ChevronsUpDown className="w-3.5 h-3.5" />
             <span>{isAllExpanded ? 'Згорнути всі' : 'Розгорнути всі'}</span>
@@ -926,7 +945,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Пошук серед предметів чи викладачів..."
-          className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:border-brand-green focus:outline-none transition-all shadow-xs"
+          className="w-full pl-10 pr-4 py-2.5 text-xs sm:text-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:border-brand-green focus:outline-none transition-all shadow-sm"
         />
         {searchQuery && (
           <button
@@ -948,8 +967,8 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
               onClick={() => setShowAllElectives(!showAllElectives)}
               className={`px-3 py-1 rounded-xl font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
                 showAllElectives
-                  ? 'bg-purple-600 hover:bg-purple-700 text-white shadow-xs'
-                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                  ? 'bg-purple-600 hover:bg-purple-700 text-white shadow-sm'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
               }`}
             >
               <span>{showAllElectives ? 'Всі предмети ▾' : 'Тільки моя підгрупа ✓'}</span>
@@ -1000,7 +1019,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
           return (
             <div
               key={group.key}
-              className={`rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border transition-all duration-200 overflow-hidden shadow-xs ${
+              className={`rounded-2xl sm:rounded-3xl bg-white dark:bg-slate-900 border transition-all duration-200 overflow-hidden shadow-sm ${
                 isExpanded
                   ? 'border-brand-green/40 dark:border-emerald-500/40 shadow-md ring-1 ring-brand-green/20 dark:ring-emerald-500/20'
                   : 'border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
@@ -1068,7 +1087,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                         const url = group.defaultTeamsUrl || group.scheduleSlots.find(s => s.teamsUrl)?.teamsUrl;
                         if (url) window.open(url, '_blank', 'noopener,noreferrer');
                       }}
-                      className="w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-xl bg-[#5B5FC7]/15 dark:bg-[#5B5FC7]/30 border border-[#5B5FC7]/60 text-[#5B5FC7] dark:text-[#8D90E2] text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer" 
+                      className="w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-xl bg-[#5B5FC7]/15 dark:bg-[#5B5FC7]/30 border border-[#5B5FC7]/60 text-[#5B5FC7] dark:text-[#8D90E2] text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer" 
                       title={`Відкрити Microsoft Teams: ${group.defaultTeamsUrl || ''}`}
                     >
                       <TeamsIcon className="w-4 h-4 shrink-0" />
@@ -1082,7 +1101,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                         const url = group.defaultMeetUrl || group.scheduleSlots.find(s => s.meetUrl)?.meetUrl;
                         if (url) window.open(url, '_blank', 'noopener,noreferrer');
                       }}
-                      className="w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300/80 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer" 
+                      className="w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-300/80 dark:border-emerald-700/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer" 
                       title={`Відкрити Google Meet: ${group.defaultMeetUrl || ''}`}
                     >
                       <GoogleMeetIcon className="w-4 h-4 shrink-0" />
@@ -1096,7 +1115,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                         const url = group.defaultZoomUrl || group.scheduleSlots.find(s => s.zoomUrl)?.zoomUrl;
                         if (url) window.open(url, '_blank', 'noopener,noreferrer');
                       }}
-                      className="w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-xl bg-blue-500/15 dark:bg-blue-950/60 border border-blue-400/60 dark:border-blue-600/60 text-blue-600 dark:text-blue-300 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer" 
+                      className="w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-xl bg-blue-500/15 dark:bg-blue-950/60 border border-blue-400/60 dark:border-blue-600/60 text-blue-600 dark:text-blue-300 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer" 
                       title={`Відкрити Zoom: ${group.defaultZoomUrl || ''}`}
                     >
                       <Video className="w-4 h-4 shrink-0" />
@@ -1104,7 +1123,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                     </button>
                   ) : (
                     <div 
-                      className="w-8 h-8 sm:w-auto sm:px-2 sm:py-1 rounded-xl bg-slate-100/60 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-800/50 text-slate-400 dark:text-slate-600 text-xs font-medium flex items-center justify-center gap-1.5 shrink-0 opacity-40 cursor-default" 
+                      className="w-8 h-8 sm:w-auto sm:px-2 sm:py-1 rounded-xl bg-slate-100/60 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/80/50 text-slate-400 dark:text-slate-400 text-xs font-medium flex items-center justify-center gap-1.5 shrink-0 opacity-40 cursor-default" 
                       title="Відеозв'язок не налаштовано"
                     >
                       <Video className="w-4 h-4 shrink-0" />
@@ -1121,7 +1140,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                         const url = group.defaultClassroomUrl || group.classroomUrl;
                         if (url) window.open(url, '_blank', 'noopener,noreferrer');
                       }}
-                      className="w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-xl bg-sky-500/15 dark:bg-sky-950/60 border border-sky-400/60 dark:border-sky-600/60 text-sky-600 dark:text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 shadow-2xs hover:scale-105 active:scale-95 transition-all cursor-pointer" 
+                      className="w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-xl bg-sky-500/15 dark:bg-sky-950/60 border border-sky-400/60 dark:border-sky-600/60 text-sky-600 dark:text-sky-300 text-xs font-bold flex items-center justify-center gap-1.5 shrink-0 shadow-sm hover:scale-105 active:scale-95 transition-all cursor-pointer" 
                       title={`Відкрити Classroom: ${group.defaultClassroomUrl || ''}`}
                     >
                       <BookOpen className="w-4 h-4 shrink-0" />
@@ -1129,7 +1148,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                     </button>
                   ) : (
                     <div 
-                      className="w-8 h-8 sm:w-auto sm:px-2 sm:py-1 rounded-xl bg-slate-100/60 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-800/50 text-slate-400 dark:text-slate-600 text-xs font-medium flex items-center justify-center gap-1.5 shrink-0 opacity-40 cursor-default" 
+                      className="w-8 h-8 sm:w-auto sm:px-2 sm:py-1 rounded-xl bg-slate-100/60 dark:bg-slate-800/40 border border-slate-200/50 dark:border-slate-700/80/50 text-slate-400 dark:text-slate-400 text-xs font-medium flex items-center justify-center gap-1.5 shrink-0 opacity-40 cursor-default" 
                       title="Classroom не налаштовано"
                     >
                       <BookOpen className="w-4 h-4 shrink-0" />
@@ -1139,7 +1158,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
 
                   {/* Expanding Chevron Icon */}
                   <div className="w-7 h-7 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 shrink-0 transition-colors">
-                    <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${isExpanded ? 'rotate-180 text-brand-green' : ''}`} />
+                    <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${isExpanded ? 'rotate-180 text-brand-green dark:text-emerald-400' : ''}`} />
                   </div>
                 </div>
               </div>
@@ -1168,10 +1187,10 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                             <button
                               type="button"
                               onClick={() => onAddSubjectToSchedule(group.sampleItem)}
-                              className="px-3 py-1.5 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
+                              className="px-3 py-1.5 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5"
                             >
                               <Plus className="w-3.5 h-3.5" />
-                              <span>+ Додати в розклад</span>
+                              <span>Додати в розклад</span>
                             </button>
                           )}
                           {canEditSchedule && isEditMode && onDeleteDiscipline && (
@@ -1192,9 +1211,9 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                       </div>
                     )}
 
-                    {/* Optional Name/Teacher Edit Inputs when isEditMode is true */}
+                    {/* Optional Name/Teacher/Room Edit Inputs when isEditMode is true */}
                     {canEditSchedule && isEditMode && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-2xl bg-amber-500/5 dark:bg-amber-500/10 border border-amber-400/40 dark:border-amber-500/30">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 rounded-2xl bg-amber-500/5 dark:bg-amber-500/10 border border-amber-400/40 dark:border-amber-500/30">
                         <div>
                           <label className="block text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1">
                             Назва предмета
@@ -1225,6 +1244,21 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                             className="w-full px-3 py-1.5 text-xs font-medium rounded-xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500/20 text-slate-900 dark:text-white"
                           />
                         </div>
+                        <div>
+                          <label className="block text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400 mb-1">
+                            Аудиторія / Кабінет
+                          </label>
+                          <input
+                            type="text"
+                            value={local.room || ''}
+                            onChange={(e) => setLocalLinks({
+                              ...localLinks,
+                              [group.key]: { ...local, room: e.target.value }
+                            })}
+                            placeholder="Ауд. 204, корп. 1"
+                            className="w-full px-3 py-1.5 text-xs font-medium rounded-xl bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-600 focus:outline-none focus:ring-2 focus:ring-amber-500/20 text-slate-900 dark:text-white"
+                          />
+                        </div>
                       </div>
                     )}
 
@@ -1232,7 +1266,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                     {group.scheduleSlots.length > 1 && (
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-2.5 rounded-2xl bg-white dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60">
                         <span className="text-xs font-bold text-slate-600 dark:text-slate-300 px-1 flex items-center gap-1.5">
-                          <Layers className="w-3.5 h-3.5 text-brand-green" />
+                          <Layers className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" />
                           <span>Формат посилань (відео):</span>
                         </span>
                         {canEditSchedule ? (
@@ -1256,7 +1290,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                               }}
                               className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition-all cursor-pointer text-center ${
                                 !local.isPerDayMode
-                                  ? 'bg-white dark:bg-slate-700 text-brand-green dark:text-emerald-400 shadow-xs font-extrabold'
+                                  ? 'bg-white dark:bg-slate-700 text-brand-green dark:text-emerald-400 shadow-sm font-extrabold'
                                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                               }`}
                             >
@@ -1300,7 +1334,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                               }}
                               className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-lg transition-all cursor-pointer text-center ${
                                 local.isPerDayMode
-                                  ? 'bg-brand-green text-white shadow-xs font-extrabold'
+                                  ? 'bg-brand-green text-white shadow-sm font-extrabold'
                                   : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                               }`}
                             >
@@ -1383,7 +1417,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                                     })}
                                     className={`py-1.5 px-1 rounded-lg text-center flex items-center justify-center gap-1 transition-all cursor-pointer ${
                                       local.videoPlatform === 'zoom'
-                                        ? 'bg-blue-600 text-white shadow-xs font-bold'
+                                        ? 'bg-blue-600 text-white shadow-sm font-bold'
                                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                   >
@@ -1398,7 +1432,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                                     })}
                                     className={`py-1.5 px-1 rounded-lg text-center flex items-center justify-center gap-1 transition-all cursor-pointer ${
                                       local.videoPlatform === 'meet'
-                                        ? 'bg-emerald-600 text-white shadow-xs font-bold'
+                                        ? 'bg-emerald-600 text-white shadow-sm font-bold'
                                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                   >
@@ -1413,7 +1447,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                                     })}
                                     className={`py-1.5 px-1 rounded-lg text-center flex items-center justify-center gap-1 transition-all cursor-pointer ${
                                       local.videoPlatform === 'teams'
-                                        ? 'bg-[#5B5FC7] text-white shadow-xs font-bold'
+                                        ? 'bg-[#5B5FC7] text-white shadow-sm font-bold'
                                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                   >
@@ -1428,7 +1462,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                                     })}
                                     className={`py-1.5 px-1 rounded-lg text-center flex items-center justify-center gap-1 transition-all cursor-pointer ${
                                       local.videoPlatform === 'none'
-                                        ? 'bg-slate-600 text-white shadow-xs font-bold'
+                                        ? 'bg-slate-600 text-white shadow-sm font-bold'
                                         : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                                     }`}
                                   >
@@ -1894,7 +1928,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
                             <button
                               type="button"
                               onClick={() => handleSaveItem(group)}
-                              className={`w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer ${
+                              className={`w-full sm:w-auto px-5 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-sm cursor-pointer ${
                                 isSaved
                                   ? 'bg-emerald-600 text-white'
                                   : isDirty

@@ -75,7 +75,7 @@ export const PairProgressGauge: React.FC<PairProgressGaugeProps> = ({
       {/* 1. Top Pill Badge: Elapsed or Remaining info with subtle micro-interaction */}
       <div className="flex items-center justify-center md:justify-end w-full mb-1">
         <div
-          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold backdrop-blur-md transition-all shadow-xs group-hover:scale-105 active:scale-95 ${
+          className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-semibold backdrop-blur-md transition-all shadow-sm group-hover:scale-105 active:scale-95 ${
             isBreak
               ? 'bg-amber-950/60 border border-amber-500/30 text-amber-300 group-hover:border-amber-400/50'
               : 'bg-emerald-950/60 border border-emerald-500/30 text-emerald-300 group-hover:border-emerald-400/50'

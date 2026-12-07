@@ -19,6 +19,7 @@ import {
   formatDuration,
   calculateEndFromDuration,
   DEFAULT_COLLEGE_TIME_SLOTS,
+  DEFAULT_SCHOOL_TIME_SLOTS,
   DEFAULT_UNIVERSITY_TIME_SLOTS,
   DEFAULT_COLLEGE_FRIDAY_TIME_SLOTS,
   shrinkSlotsToDuration,
@@ -31,7 +32,8 @@ interface BellsScheduleModalProps {
   onClose: () => void;
   timeSlots: TimeSlot[];
   dayTimeSlots?: DayTimeSlots;
-  onSaveTimeSlots: (newSlots: TimeSlot[], newDaySlots?: DayTimeSlots) => void;
+  onSaveTimeSlots: (newSlots: TimeSlot[], newDaySlots?: DayTimeSlots) => void | Promise<unknown>;
+  readOnly?: boolean;
 }
 
 type BellTab = 'main' | DayOfWeek;
@@ -55,6 +57,7 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
   timeSlots,
   dayTimeSlots,
   onSaveTimeSlots,
+  readOnly = false,
 }) => {
   const [activeTab, setActiveTab] = useState<BellTab>('main');
   const [mainSlots, setMainSlots] = useState<TimeSlot[]>(() =>
@@ -171,7 +174,10 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
     updateCurrentSlots((prev) => shrinkSlotsToDuration(prev, mins));
   };
 
-  const handleSave = () => {
+  const [isSavingBells, setIsSavingBells] = useState(false);
+
+  const handleSave = async () => {
+    if (readOnly) return;
     const sortedMain = [...mainSlots].sort((a, b) => a.startMinutes - b.startMinutes);
     const cleanedDaySlots: DayTimeSlots = {};
     for (const d of DAY_TABS) {
@@ -180,8 +186,15 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
         cleanedDaySlots[d.id] = [...list].sort((a, b) => a.startMinutes - b.startMinutes);
       }
     }
-    onSaveTimeSlots(sortedMain, cleanedDaySlots);
-    onClose();
+    setIsSavingBells(true);
+    try {
+      await Promise.resolve(onSaveTimeSlots(sortedMain, cleanedDaySlots));
+      onClose();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Не вдалося зберегти розклад дзвінків');
+    } finally {
+      setIsSavingBells(false);
+    }
   };
 
   const activeDayMeta = DAY_TABS.find((d) => d.id === activeTab);
@@ -200,7 +213,7 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
         className="flex items-center justify-between px-6 py-4 border-b border-slate-100 dark:border-slate-800 shrink-0"
       >
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-2xl bg-brand-green/10 text-brand-green dark:text-emerald-400 flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" />
           </div>
           <div>
@@ -282,7 +295,7 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
               <button
                 type="button"
                 onClick={() => updateCurrentSlots(() => cloneSlots(mainSlots))}
-                className="text-[11px] font-bold text-brand-green hover:underline flex items-center gap-1"
+                className="text-[11px] font-bold text-brand-green dark:text-emerald-400 hover:underline flex items-center gap-1"
               >
                 <Copy className="w-3 h-3" />
                 <span>Скопіювати з базового</span>
@@ -293,42 +306,53 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
       </div>
 
       {/* Quick Presets Bar */}
-      <div className="px-6 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center gap-2 shrink-0">
-        <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
-          Шаблони:
-        </span>
+      {!readOnly && (
+        <div className="px-6 py-2.5 bg-slate-50 dark:bg-slate-800/40 border-b border-slate-100 dark:border-slate-700/80/80 flex flex-wrap items-center gap-2 shrink-0">
+          <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider shrink-0">
+            Шаблони:
+          </span>
 
-        <button
-          type="button"
-          onClick={() => handleApplyPreset(DEFAULT_UNIVERSITY_TIME_SLOTS)}
-          className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-brand-green hover:text-brand-green transition-all flex items-center gap-1.5 shadow-2xs"
-        >
-          <GraduationCap className="w-3.5 h-3.5 text-indigo-500" />
-          <span>Університет (8:00, 80 хв)</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => handleApplyPreset(DEFAULT_UNIVERSITY_TIME_SLOTS)}
+            className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-brand-green hover:text-brand-green dark:hover:text-emerald-400 transition-all flex items-center gap-1.5 shadow-sm"
+          >
+            <GraduationCap className="w-3.5 h-3.5 text-indigo-500" />
+            <span>Університет (8:00, 80 хв)</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => handleApplyPreset(DEFAULT_COLLEGE_TIME_SLOTS)}
-          className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-brand-green hover:text-brand-green transition-all flex items-center gap-1.5 shadow-2xs"
-        >
-          <School className="w-3.5 h-3.5 text-brand-green" />
-          <span>Коледж (8:15, 80 хв)</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => handleApplyPreset(DEFAULT_COLLEGE_TIME_SLOTS)}
+            className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-brand-green hover:text-brand-green dark:hover:text-emerald-400 transition-all flex items-center gap-1.5 shadow-sm"
+          >
+            <School className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" />
+            <span>Коледж (8:15, 80 хв)</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() =>
-            activeTab === 'fri'
-              ? handleApplyPreset(DEFAULT_COLLEGE_FRIDAY_TIME_SLOTS)
-              : handleMakeAllDuration(60)
-          }
-          className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 transition-all flex items-center gap-1.5 shadow-2xs"
-        >
-          <Zap className="w-3.5 h-3.5 text-amber-500" />
-          <span>Усі пари по 60 хв</span>
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => handleApplyPreset(DEFAULT_SCHOOL_TIME_SLOTS)}
+            className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:border-brand-green hover:text-brand-green dark:hover:text-emerald-400 transition-all flex items-center gap-1.5 shadow-sm"
+          >
+            <School className="w-3.5 h-3.5 text-sky-500" />
+            <span>Школа (8:30, 45 хв)</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() =>
+              activeTab === 'fri'
+                ? handleApplyPreset(DEFAULT_COLLEGE_FRIDAY_TIME_SLOTS)
+                : handleMakeAllDuration(60)
+            }
+            className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700 text-xs font-bold text-amber-800 dark:text-amber-200 hover:bg-amber-100 transition-all flex items-center gap-1.5 shadow-sm"
+          >
+            <Zap className="w-3.5 h-3.5 text-amber-500" />
+            <span>Усі пари по 60 хв</span>
+          </button>
+        </div>
+      )}
 
       {/* Scrollable Slots List */}
       <div className="p-4 sm:p-6 overflow-y-auto space-y-3 flex-1">
@@ -440,8 +464,8 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
                         className={`px-2 py-0.5 rounded-lg text-[11px] font-semibold border transition-all ${
                           duration === d
                             ? isDayTab
-                              ? 'bg-amber-500 text-white border-amber-500 shadow-2xs'
-                              : 'bg-brand-green text-white border-brand-green shadow-2xs'
+                              ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+                              : 'bg-brand-green text-white border-brand-green shadow-sm'
                             : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
                         }`}
                       >
@@ -456,7 +480,7 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
             <button
               type="button"
               onClick={handleAddSlot}
-              className="w-full py-3 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700/80 hover:border-brand-green text-slate-600 dark:text-slate-300 hover:text-brand-green text-xs font-bold transition-all flex items-center justify-center gap-2 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20"
+              className="w-full py-3 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700/80 hover:border-brand-green text-slate-600 dark:text-slate-300 hover:text-brand-green dark:hover:text-emerald-400 text-xs font-bold transition-all flex items-center justify-center gap-2 hover:bg-emerald-50/50 dark:hover:bg-emerald-950/20"
             >
               <Plus className="w-4 h-4" />
               <span>
@@ -470,7 +494,9 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
       {/* Footer */}
       <div className="px-6 py-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900 flex items-center justify-between gap-3 shrink-0">
         <p className="text-[11px] text-slate-400 hidden sm:block">
-          Налаштування діють для всієї групи ({Object.keys(customDays).length} дн. з індивідуальним часом)
+          {readOnly
+            ? 'Тільки перегляд (змінювати дзвінки можуть модератори та власник)'
+            : `Налаштування діють для всієї групи (${Object.keys(customDays).length} дн. з індивідуальним часом)`}
         </p>
         <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
           <button
@@ -478,16 +504,19 @@ export const BellsScheduleModal: React.FC<BellsScheduleModalProps> = ({
             onClick={onClose}
             className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
           >
-            Скасувати
+            {readOnly ? 'Закрити' : 'Скасувати'}
           </button>
-          <button
-            type="button"
-            onClick={handleSave}
-            className="px-5 py-2.5 rounded-xl bg-brand-green text-white text-xs font-bold hover:bg-emerald-700 transition-all flex items-center gap-1.5 shadow-md shadow-brand-green/20"
-          >
-            <Save className="w-4 h-4" />
-            <span>Зберегти розклад</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              disabled={isSavingBells}
+              onClick={() => void handleSave()}
+              className="px-5 py-2.5 rounded-xl bg-brand-green text-white text-xs font-bold hover:bg-emerald-700 disabled:opacity-50 transition-all flex items-center gap-1.5 shadow-md shadow-brand-green/20 cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              <span>{isSavingBells ? 'Збереження...' : 'Зберегти розклад'}</span>
+            </button>
+          )}
         </div>
       </div>
     </BottomSheetModal>

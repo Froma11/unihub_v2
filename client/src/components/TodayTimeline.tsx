@@ -87,7 +87,7 @@ export const TodayTimeline: React.FC<TodayTimelineProps> = ({
 
       {todayClasses.length === 0 ? (
         <div className="py-12 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800">
-          <Calendar className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
+          <Calendar className="w-10 h-10 text-slate-300 dark:text-slate-400 mx-auto mb-2" />
           <p className="font-semibold text-sm text-slate-700 dark:text-slate-300">
             Сьогодні немає запланованих занять
           </p>

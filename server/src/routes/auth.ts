@@ -30,7 +30,6 @@ const LoginSchema = z.object({
 const UpdateMeSchema = z.object({
   nickname: z.string().trim().min(2).max(40).optional(),
   avatarFrame: z.string().trim().max(30).optional(),
-  stats: z.record(z.unknown()).optional(),
   telegramNotifications: z
     .object({
       enabled: z.boolean().optional(),
@@ -369,7 +368,6 @@ export async function authRoutes(app: FastifyInstance) {
 
     const nextNick = parsed.data.nickname ?? user.nickname;
     const nextFrame = parsed.data.avatarFrame ?? user.avatarFrame;
-    const nextStats = parsed.data.stats ? { ...user.stats, ...parsed.data.stats } : user.stats;
     const nextTgNotif = parsed.data.telegramNotifications
       ? normalizeTelegramNotificationPrefs({
           ...user.telegramNotifications,
@@ -379,9 +377,9 @@ export async function authRoutes(app: FastifyInstance) {
 
     await query(
       `UPDATE users
-       SET nickname = $1, avatar_frame = $2, stats = $3, telegram_notifications = $4, updated_at = now()
-       WHERE id = $5`,
-      [nextNick, nextFrame, JSON.stringify(nextStats), JSON.stringify(nextTgNotif), user.id]
+       SET nickname = $1, avatar_frame = $2, telegram_notifications = $3, updated_at = now()
+       WHERE id = $4`,
+      [nextNick, nextFrame, JSON.stringify(nextTgNotif), user.id]
     );
 
     const groups = await listUserGroups(user.id);
@@ -390,7 +388,6 @@ export async function authRoutes(app: FastifyInstance) {
         ...user,
         nickname: nextNick,
         avatarFrame: nextFrame,
-        stats: nextStats,
         telegramNotifications: nextTgNotif,
       },
       groups,

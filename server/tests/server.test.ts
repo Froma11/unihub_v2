@@ -11,6 +11,8 @@ import { evaluateCachedRegionStatus, parseUbillingAlertsPayload } from '../src/a
 import { buildDefaultGroupSettings } from '../src/defaults.js';
 import { resolveInlineMimeType } from '../src/uploads.js';
 import { evaluateKyivScheduleMoment } from '../src/telegramNotifier.js';
+import { mapListingRow, sanitizeMarketplaceForBroadcast } from '../src/routes/marketplace.js';
+import { sanitizeTeachersForBroadcast } from '../src/routes/teachers.js';
 
 describe('crypto helpers', () => {
   it('hashes and verifies password with scrypt', async () => {
@@ -121,5 +123,56 @@ describe('Kyiv schedule moment evaluator for Telegram reminders', () => {
     expect(res.currentWeekType).toBe('denom');
     expect(res.nowMinutes).toBe(9 * 60 + 20);
     expect(res.activeSlots).toHaveLength(2);
+  });
+});
+
+describe('anonymity sanitization', () => {
+  it('hides authorId and real authorName for anonymous marketplace listings and strips isMine on SSE', () => {
+    const anonRow = {
+      id: 'm1',
+      author_id: 'user-secret-123',
+      type: 'order',
+      title: 'Лаба 1',
+      subjects: ['АСД'],
+      work_type: 'lab',
+      description: 'Опис',
+      price: '200',
+      is_negotiable: false,
+      deadline: 'Завтра',
+      telegram_username: 'helper',
+      author_name: 'Реальне Ім’я',
+      is_anonymous: true,
+      status: 'open',
+      created_at: new Date('2026-10-01T10:00:00Z'),
+    };
+
+    const forOwner = mapListingRow(anonRow, 'user-secret-123');
+    expect(forOwner.authorName).toBe('Анонімний студент');
+    expect(forOwner.authorId).toBeUndefined();
+    expect(forOwner.isMine).toBe(true);
+
+    const forOther = mapListingRow(anonRow, 'user-other-456');
+    expect(forOther.authorName).toBe('Анонімний студент');
+    expect(forOther.authorId).toBeUndefined();
+    expect(forOther.isMine).toBe(false);
+
+    const broadcast = sanitizeMarketplaceForBroadcast([forOwner]);
+    expect(broadcast[0].authorId).toBeUndefined();
+    expect((broadcast[0] as Record<string, unknown>).isMine).toBeUndefined();
+  });
+
+  it('strips isMine from teacher comments before SSE broadcast', () => {
+    const sanitized = sanitizeTeachersForBroadcast([
+      {
+        id: 't1',
+        name: 'Викладач',
+        comments: [
+          { id: 'c1', authorNickname: 'Анонімний студент', isAnonymous: true, isMine: true, text: 'Добре', rating: 'like' },
+        ],
+      },
+    ]);
+    const comment = (sanitized[0].comments as Array<Record<string, unknown>>)[0];
+    expect(comment.isMine).toBeUndefined();
+    expect(comment.authorNickname).toBe('Анонімний студент');
   });
 });

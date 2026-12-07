@@ -26,9 +26,10 @@ const VoteSchema = z.object({
 const CommentSchema = z.object({
   text: z.string().trim().min(1, 'Введіть текст відгуку').max(1500),
   rating: z.enum(['like', 'dislike', 'neutral']).default('neutral'),
+  isAnonymous: z.boolean().default(false),
 });
 
-async function fetchTeachers(groupId: string) {
+async function fetchTeachers(groupId: string, viewerUserId?: string) {
   return withGroupTx(groupId, async (client) => {
     const [teachersRes, votesRes, commentsRes] = await Promise.all([
       client.query(
@@ -37,7 +38,7 @@ async function fetchTeachers(groupId: string) {
       ),
       client.query(`SELECT teacher_id, user_id, vote FROM teacher_votes`),
       client.query(
-        `SELECT id, teacher_id, author_id, author_nickname, text, rating, created_at
+        `SELECT id, teacher_id, author_id, author_nickname, text, rating, is_anonymous, created_at
          FROM teacher_comments ORDER BY created_at DESC`
       ),
     ]);
@@ -59,10 +60,13 @@ async function fetchTeachers(groupId: string) {
     const commentsMap = new Map<string, Array<Record<string, unknown>>>();
     for (const c of commentsRes.rows) {
       const arr = commentsMap.get(c.teacher_id) || [];
+      const isAnonymous = Boolean(c.is_anonymous);
       arr.push({
         id: c.id,
-        authorId: c.author_id || undefined,
-        authorNickname: c.author_nickname || 'Студент',
+        ...(isAnonymous ? {} : { authorId: c.author_id || undefined }),
+        authorNickname: isAnonymous ? 'Анонімний студент' : (c.author_nickname || 'Студент'),
+        isAnonymous,
+        ...(viewerUserId ? { isMine: Boolean(c.author_id && c.author_id === viewerUserId) } : {}),
         text: c.text,
         rating: c.rating || 'neutral',
         createdAt: c.created_at instanceof Date ? c.created_at.getTime() : Date.now(),
@@ -91,6 +95,18 @@ async function fetchTeachers(groupId: string) {
   });
 }
 
+export function sanitizeTeachersForBroadcast(teachers: Array<Record<string, unknown>>) {
+  return teachers.map((teacher) => ({
+    ...teacher,
+    comments: Array.isArray(teacher.comments)
+      ? teacher.comments.map((comment) => {
+          const { isMine: _omit, ...rest } = comment as Record<string, unknown>;
+          return rest;
+        })
+      : [],
+  }));
+}
+
 async function resolveAvatarField(groupId: string, rawAvatar?: string | null): Promise<string | null> {
   if (!rawAvatar) return null;
   if (rawAvatar.startsWith('data:image/')) {
@@ -106,7 +122,7 @@ export async function teacherRoutes(app: FastifyInstance) {
     const ctx = await requireGroupRole(req, reply, groupId, 'member');
     if (!ctx) return;
 
-    const teachers = await fetchTeachers(ctx.group.id);
+    const teachers = await fetchTeachers(ctx.group.id, ctx.user.id);
     return { teachers };
   });
 
@@ -143,8 +159,8 @@ export async function teacherRoutes(app: FastifyInstance) {
       );
     });
 
-    const teachers = await fetchTeachers(ctx.group.id);
-    realtimeHub.broadcast(ctx.group.id, 'teachers', teachers);
+    const teachers = await fetchTeachers(ctx.group.id, ctx.user.id);
+    realtimeHub.broadcast(ctx.group.id, 'teachers', sanitizeTeachersForBroadcast(teachers));
     return reply.code(201).send({ teachers });
   });
 
@@ -197,8 +213,8 @@ export async function teacherRoutes(app: FastifyInstance) {
       await deleteUploadedUrl(updated.oldAvatar);
     }
 
-    const teachers = await fetchTeachers(ctx.group.id);
-    realtimeHub.broadcast(ctx.group.id, 'teachers', teachers);
+    const teachers = await fetchTeachers(ctx.group.id, ctx.user.id);
+    realtimeHub.broadcast(ctx.group.id, 'teachers', sanitizeTeachersForBroadcast(teachers));
     return { teachers };
   });
 
@@ -219,8 +235,8 @@ export async function teacherRoutes(app: FastifyInstance) {
     if (oldAvatar === undefined) return reply.code(404).send({ error: 'Викладача не знайдено' });
     await deleteUploadedUrl(oldAvatar);
 
-    const teachers = await fetchTeachers(ctx.group.id);
-    realtimeHub.broadcast(ctx.group.id, 'teachers', teachers);
+    const teachers = await fetchTeachers(ctx.group.id, ctx.user.id);
+    realtimeHub.broadcast(ctx.group.id, 'teachers', sanitizeTeachersForBroadcast(teachers));
     return { teachers };
   });
 
@@ -250,8 +266,8 @@ export async function teacherRoutes(app: FastifyInstance) {
       }
     });
 
-    const teachers = await fetchTeachers(ctx.group.id);
-    realtimeHub.broadcast(ctx.group.id, 'teachers', teachers);
+    const teachers = await fetchTeachers(ctx.group.id, ctx.user.id);
+    realtimeHub.broadcast(ctx.group.id, 'teachers', sanitizeTeachersForBroadcast(teachers));
     return { teachers };
   });
 
@@ -267,9 +283,9 @@ export async function teacherRoutes(app: FastifyInstance) {
 
     await withGroupTx(ctx.group.id, async (client) => {
       await client.query(
-        `INSERT INTO teacher_comments (group_id, teacher_id, author_id, author_nickname, text, rating)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [ctx.group.id, teacherId, ctx.user.id, ctx.user.nickname, parsed.data.text, parsed.data.rating]
+        `INSERT INTO teacher_comments (group_id, teacher_id, author_id, author_nickname, text, rating, is_anonymous)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [ctx.group.id, teacherId, ctx.user.id, ctx.user.nickname, parsed.data.text, parsed.data.rating, parsed.data.isAnonymous]
       );
       if (parsed.data.rating === 'like' || parsed.data.rating === 'dislike') {
         await client.query(
@@ -281,8 +297,8 @@ export async function teacherRoutes(app: FastifyInstance) {
       }
     });
 
-    const teachers = await fetchTeachers(ctx.group.id);
-    realtimeHub.broadcast(ctx.group.id, 'teachers', teachers);
+    const teachers = await fetchTeachers(ctx.group.id, ctx.user.id);
+    realtimeHub.broadcast(ctx.group.id, 'teachers', sanitizeTeachersForBroadcast(teachers));
     return reply.code(201).send({ teachers });
   });
 
@@ -312,8 +328,8 @@ export async function teacherRoutes(app: FastifyInstance) {
     if (status === 'not_found') return reply.code(404).send({ error: 'Відгук не знайдено' });
     if (status === 'forbidden') return reply.code(403).send({ error: 'Видаляти можна лише власні відгуки' });
 
-    const teachers = await fetchTeachers(ctx.group.id);
-    realtimeHub.broadcast(ctx.group.id, 'teachers', teachers);
+    const teachers = await fetchTeachers(ctx.group.id, ctx.user.id);
+    realtimeHub.broadcast(ctx.group.id, 'teachers', sanitizeTeachersForBroadcast(teachers));
     return { teachers };
   });
 }

@@ -59,7 +59,7 @@ export const NotificationToast: React.FC<NotificationToastProps> = ({
         </div>
 
         {/* Subject Details */}
-        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-800 mb-4">
+        <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/60 dark:border-slate-700/80 mb-4">
           <h4 className="font-bold text-slate-900 dark:text-white text-sm leading-snug">
             {notification.subjectName}
           </h4>

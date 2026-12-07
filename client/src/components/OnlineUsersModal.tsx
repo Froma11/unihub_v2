@@ -32,7 +32,7 @@ export const OnlineUsersModal: React.FC<OnlineUsersModalProps> = ({
         className="p-5 md:p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between"
       >
         <div className="flex items-center gap-3">
-          <div className="p-2.5 rounded-2xl bg-brand-lightGreen dark:bg-emerald-950/40 text-brand-green">
+          <div className="p-2.5 rounded-2xl bg-brand-lightGreen dark:bg-emerald-950/40 text-brand-green dark:text-emerald-400">
             <Users className="w-5 h-5" />
           </div>
           <div>
@@ -81,7 +81,7 @@ export const OnlineUsersModal: React.FC<OnlineUsersModalProps> = ({
                   <div className="flex items-center gap-1.5">
                     <span className="font-bold text-sm text-slate-900 dark:text-white truncate">{peer.nickname}</span>
                     {peer.isSelf && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-brand-green/15 text-brand-green font-bold">
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-brand-green/15 text-brand-green dark:text-emerald-400 font-bold">
                         Ви
                       </span>
                     )}

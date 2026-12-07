@@ -1,5 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { SubjectItem, NotificationSettings, ActiveToastNotification, TimeSlot, SaturdayConfig, DayOfWeek } from '../types';
+import {
+  AcademicPeriodMode,
+  DayOfWeek,
+  NotificationSettings,
+  ActiveToastNotification,
+  TimeSlot,
+  SaturdayConfig,
+  SubjectItem,
+} from '../types';
 import { UNIVERSITY_TIME_SLOTS } from '../utils/scheduleConstants';
 import { getDayOfWeekKey, getDaySchedule } from '../utils/scheduleUtils';
 
@@ -55,7 +63,8 @@ export function useClassNotifications(
   saturdayConfig?: SaturdayConfig,
   saturdayMappedDay?: DayOfWeek | null,
   isParityEnabled = true,
-  selectedSubgroupId?: string | null
+  selectedSubgroupId?: string | null,
+  academicMode: AcademicPeriodMode = 'study'
 ) {
   const [settings, setSettings] = useState<NotificationSettings>(() => {
     try {
@@ -166,12 +175,12 @@ export function useClassNotifications(
   }, [triggerNotification, settings.leadMinutes, timeSlots]);
 
   useEffect(() => {
-    if (!settings.enabled) return;
+    if (!settings.enabled || academicMode === 'vacation') return;
     const dayKey = getDayOfWeekKey(effectiveDate, saturdayConfig);
     if (dayKey === 'weekend') return;
 
     const currentMinutes = effectiveDate.getHours() * 60 + effectiveDate.getMinutes();
-    const dateStr = effectiveDate.toISOString().slice(0, 10);
+    const dateStr = `${effectiveDate.getFullYear()}-${String(effectiveDate.getMonth() + 1).padStart(2, '0')}-${String(effectiveDate.getDate()).padStart(2, '0')}`;
 
     const todayClasses = getDaySchedule(
       schedule,
@@ -192,7 +201,8 @@ export function useClassNotifications(
     slotsMap.forEach((itemsInSlot, slotId) => {
       const slot = timeSlots.find((s) => s.id === slotId);
       if (!slot) return;
-      if (slot.startMinutes - currentMinutes === settings.leadMinutes) {
+      const diff = slot.startMinutes - currentMinutes;
+      if (diff >= Math.max(0, settings.leadMinutes - 1) && diff <= settings.leadMinutes) {
         const slotKey = `${dateStr}-slot-${slot.id}-${settings.leadMinutes}`;
         if (!notifiedKeysRef.current.has(slotKey)) {
           notifiedKeysRef.current.add(slotKey);
@@ -204,7 +214,7 @@ export function useClassNotifications(
         }
       }
     });
-  }, [effectiveDate, schedule, currentWeekType, timeSlots, settings, triggerNotification, saturdayConfig, saturdayMappedDay, isParityEnabled, selectedSubgroupId]);
+  }, [effectiveDate, schedule, currentWeekType, timeSlots, settings, triggerNotification, saturdayConfig, saturdayMappedDay, isParityEnabled, selectedSubgroupId, academicMode]);
 
   const updateSettings = (updates: Partial<NotificationSettings>) => {
     setSettings((prev) => ({ ...prev, ...updates }));

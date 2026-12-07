@@ -114,7 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-lg font-black tracking-tight text-slate-900 dark:text-white leading-tight">
-                UniHub <span className="text-brand-green">2.0</span>
+                UniHub <span className="text-brand-green dark:text-emerald-400">2.0</span>
               </div>
               <div className="text-xs font-semibold text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                 {isDemo ? 'Інтерактивне демо' : 'Всі простори'}

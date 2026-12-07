@@ -18,8 +18,9 @@ const ListingSchema = z.object({
   status: z.enum(['open', 'in_progress', 'completed']).default('open'),
 });
 
-function mapListingRow(r: Record<string, unknown>) {
+export function mapListingRow(r: Record<string, unknown>, viewerUserId?: string) {
   const subjects = Array.isArray(r.subjects) && r.subjects.length > 0 ? r.subjects : ['Загальне'];
+  const isAnonymous = Boolean(r.is_anonymous);
   return {
     id: r.id,
     type: r.type,
@@ -32,23 +33,28 @@ function mapListingRow(r: Record<string, unknown>) {
     isNegotiable: Boolean(r.is_negotiable),
     deadline: r.deadline || undefined,
     telegramUsername: r.telegram_username || '',
-    authorName: r.author_name || 'Студент',
-    authorId: r.author_id || undefined,
-    isAnonymous: Boolean(r.is_anonymous),
+    authorName: isAnonymous ? 'Анонімний студент' : (r.author_name || 'Студент'),
+    ...(isAnonymous ? {} : { authorId: r.author_id || undefined }),
+    isAnonymous,
+    ...(viewerUserId ? { isMine: Boolean(r.author_id && r.author_id === viewerUserId) } : {}),
     status: r.status || 'open',
     createdAt: r.created_at instanceof Date ? r.created_at.getTime() : Date.now(),
     updatedAt: r.updated_at instanceof Date ? r.updated_at.getTime() : undefined,
   };
 }
 
-async function fetchMarketplace(groupId: string) {
+export function sanitizeMarketplaceForBroadcast(items: Array<Record<string, unknown>>) {
+  return items.map(({ isMine: _omit, ...rest }) => rest);
+}
+
+async function fetchMarketplace(groupId: string, viewerUserId?: string) {
   return withGroupTx(groupId, async (client) => {
     const res = await client.query(
       `SELECT id, author_id, type, title, subjects, work_type, description, price, is_negotiable, deadline,
               telegram_username, author_name, is_anonymous, status, created_at, updated_at
        FROM marketplace_items ORDER BY created_at DESC`
     );
-    return res.rows.map(mapListingRow);
+    return res.rows.map((r) => mapListingRow(r, viewerUserId));
   });
 }
 
@@ -58,7 +64,7 @@ export async function marketplaceRoutes(app: FastifyInstance) {
     const ctx = await requireGroupRole(req, reply, groupId, 'member');
     if (!ctx) return;
 
-    const items = await fetchMarketplace(ctx.group.id);
+    const items = await fetchMarketplace(ctx.group.id, ctx.user.id);
     return { items };
   });
 
@@ -97,8 +103,8 @@ export async function marketplaceRoutes(app: FastifyInstance) {
       );
     });
 
-    const items = await fetchMarketplace(ctx.group.id);
-    realtimeHub.broadcast(ctx.group.id, 'marketplace', items);
+    const items = await fetchMarketplace(ctx.group.id, ctx.user.id);
+    realtimeHub.broadcast(ctx.group.id, 'marketplace', sanitizeMarketplaceForBroadcast(items));
     return reply.code(201).send({ items });
   });
 
@@ -151,8 +157,8 @@ export async function marketplaceRoutes(app: FastifyInstance) {
     if (status === 'not_found') return reply.code(404).send({ error: 'Оголошення не знайдено' });
     if (status === 'forbidden') return reply.code(403).send({ error: 'Редагувати можна лише власні оголошення' });
 
-    const items = await fetchMarketplace(ctx.group.id);
-    realtimeHub.broadcast(ctx.group.id, 'marketplace', items);
+    const items = await fetchMarketplace(ctx.group.id, ctx.user.id);
+    realtimeHub.broadcast(ctx.group.id, 'marketplace', sanitizeMarketplaceForBroadcast(items));
     return { items };
   });
 
@@ -178,8 +184,8 @@ export async function marketplaceRoutes(app: FastifyInstance) {
     if (status === 'not_found') return reply.code(404).send({ error: 'Оголошення не знайдено' });
     if (status === 'forbidden') return reply.code(403).send({ error: 'Видаляти можна лише власні оголошення' });
 
-    const items = await fetchMarketplace(ctx.group.id);
-    realtimeHub.broadcast(ctx.group.id, 'marketplace', items);
+    const items = await fetchMarketplace(ctx.group.id, ctx.user.id);
+    realtimeHub.broadcast(ctx.group.id, 'marketplace', sanitizeMarketplaceForBroadcast(items));
     return { items };
   });
 }

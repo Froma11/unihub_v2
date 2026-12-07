@@ -62,7 +62,7 @@ export const TimeStepPicker: React.FC<TimeStepPickerProps> = ({
         </button>
 
         {/* Combined Hour : Minute Selectors */}
-        <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 shadow-2xs focus-within:ring-2 focus-within:ring-brand-green/30 focus-within:border-brand-green transition-all">
+        <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/90 shadow-sm focus-within:ring-2 focus-within:ring-brand-green/30 focus-within:border-brand-green transition-all">
           <Clock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0 mr-0.5" />
 
           {/* Hour Selector */}

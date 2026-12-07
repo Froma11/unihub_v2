@@ -114,13 +114,12 @@ export const AddEditContactModal: React.FC<AddEditContactModalProps> = ({
       isOpen={isOpen}
       onClose={onClose}
       maxWidthClass="max-w-lg"
-      className="overflow-y-auto custom-scrollbar"
       ariaLabel={contactToEdit ? 'Редагувати контакт' : 'Додати новий контакт'}
     >
       {/* Header */}
-      <div data-sheet-header="true" className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800">
+      <div data-sheet-header="true" className="flex items-center justify-between p-5 border-b border-slate-100 dark:border-slate-800 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-brand-green flex items-center justify-center">
+            <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-brand-green dark:text-emerald-400 flex items-center justify-center">
               <Phone className="w-5 h-5" />
             </div>
             <div>
@@ -141,7 +140,7 @@ export const AddEditContactModal: React.FC<AddEditContactModalProps> = ({
         </div>
 
         {/* Form */}
-        <form onSubmit={handleSubmit} className="p-5 space-y-4">
+        <form onSubmit={handleSubmit} className="p-5 space-y-4 overflow-y-auto custom-scrollbar flex-1">
           
           {/* Name */}
           <div>
@@ -202,7 +201,7 @@ export const AddEditContactModal: React.FC<AddEditContactModalProps> = ({
                 Основний телефон *
               </label>
               <div className="relative">
-                <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-green" />
+                <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-brand-green dark:text-emerald-400" />
                 <input
                   type="text"
                   required
@@ -307,7 +306,7 @@ export const AddEditContactModal: React.FC<AddEditContactModalProps> = ({
               id="contact-pinned"
               checked={isPinned}
               onChange={(e) => setIsPinned(e.target.checked)}
-              className="w-4 h-4 rounded text-brand-green focus:ring-brand-green border-slate-300"
+              className="w-4 h-4 rounded text-brand-green dark:text-emerald-400 focus:ring-brand-green border-slate-300"
             />
             <label htmlFor="contact-pinned" className="text-xs font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1 cursor-pointer">
               <Pin className="w-3.5 h-3.5 text-amber-500" />

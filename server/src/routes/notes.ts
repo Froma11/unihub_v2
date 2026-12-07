@@ -97,6 +97,26 @@ function checkNotesWriteAllowed(notesPolicy: unknown, role: 'member' | 'moderato
   return true;
 }
 
+async function cleanupOrphanedFiles(
+  groupId: string,
+  candidateUrls: string[],
+  notes: Array<{ images?: string[]; attachments?: Array<{ url: string }> }>
+) {
+  if (candidateUrls.length === 0) return;
+  const stillUsed = new Set([
+    ...notes.flatMap((n) => n.images || []),
+    ...notes.flatMap((n) => (Array.isArray(n.attachments) ? n.attachments.map((a) => a.url) : [])),
+  ]);
+  for (const fileUrl of candidateUrls) {
+    if (!stillUsed.has(fileUrl)) {
+      await deleteUploadedUrl(fileUrl);
+      await withGroupTx(groupId, async (client) => {
+        await client.query('UPDATE file_uploads SET deleted_at = now() WHERE url = $1 AND deleted_at IS NULL', [fileUrl]);
+      }).catch(() => {});
+    }
+  }
+}
+
 export async function notesRoutes(app: FastifyInstance) {
   app.get('/api/groups/:groupId/notes', async (req, reply) => {
     const { groupId } = req.params as { groupId: string };
@@ -220,21 +240,32 @@ export async function notesRoutes(app: FastifyInstance) {
       return reply.code(400).send({ error: 'Недійсне посилання на вкладений файл' });
     }
 
-    const status = await withGroupTx(ctx.group.id, async (client) => {
+    const result = await withGroupTx(ctx.group.id, async (client) => {
       const existing = await client.query('SELECT * FROM notes WHERE id = $1', [noteId]);
       const cur = existing.rows[0];
-      if (!cur) return 'not_found';
+      if (!cur) return { status: 'not_found' as const, removedUrls: [] as string[] };
 
       const isMod = hasMinRole(ctx.member.role, 'moderator');
       if (cur.author_id !== ctx.user.id && !isMod) {
-        return 'forbidden';
+        return { status: 'forbidden' as const, removedUrls: [] as string[] };
       }
 
-      const nextImages = d.images ?? cur.images ?? [];
-      const nextAttachments = d.attachments ?? cur.attachments ?? [];
+      const prevImages: string[] = Array.isArray(cur.images) ? cur.images : [];
+      const prevAttachments: Array<{ url: string }> = Array.isArray(cur.attachments) ? cur.attachments : [];
+      const nextImages = d.images ?? prevImages;
+      const nextAttachments = d.attachments ?? prevAttachments;
       if (nextImages.length + nextAttachments.length > MAX_NOTE_FILES) {
-        return 'too_many_files';
+        return { status: 'too_many_files' as const, removedUrls: [] as string[] };
       }
+
+      const nextSet = new Set([
+        ...nextImages,
+        ...nextAttachments.map((a) => a.url).filter(Boolean),
+      ]);
+      const removedUrls = [
+        ...prevImages.filter((u) => !nextSet.has(u)),
+        ...prevAttachments.map((a) => a.url).filter((u) => u && !nextSet.has(u)),
+      ];
 
       await client.query(
         `UPDATE notes
@@ -251,16 +282,17 @@ export async function notesRoutes(app: FastifyInstance) {
           noteId,
         ]
       );
-      return 'ok';
+      return { status: 'ok' as const, removedUrls };
     });
 
-    if (status === 'not_found') return reply.code(404).send({ error: 'Замітку не знайдено' });
-    if (status === 'forbidden') return reply.code(403).send({ error: 'Редагувати можна лише власні замітки' });
-    if (status === 'too_many_files') {
+    if (result.status === 'not_found') return reply.code(404).send({ error: 'Замітку не знайдено' });
+    if (result.status === 'forbidden') return reply.code(403).send({ error: 'Редагувати можна лише власні замітки' });
+    if (result.status === 'too_many_files') {
       return reply.code(400).send({ error: `До однієї замітки можна прикріпити максимум ${MAX_NOTE_FILES} файлів` });
     }
 
     const data = await fetchNotesAndContacts(ctx.group.id);
+    await cleanupOrphanedFiles(ctx.group.id, result.removedUrls, data.notes);
     realtimeHub.broadcast(ctx.group.id, 'notes', data);
     return data;
   });
@@ -298,18 +330,7 @@ export async function notesRoutes(app: FastifyInstance) {
     const data = await fetchNotesAndContacts(ctx.group.id);
 
     // Clean up orphaned uploaded files & mark deleted_at
-    const stillUsed = new Set([
-      ...data.notes.flatMap((n) => n.images || []),
-      ...data.notes.flatMap((n) => (Array.isArray(n.attachments) ? n.attachments.map((a: { url: string }) => a.url) : [])),
-    ]);
-    for (const fileUrl of result.urls) {
-      if (!stillUsed.has(fileUrl)) {
-        await deleteUploadedUrl(fileUrl);
-        await withGroupTx(ctx.group.id, async (client) => {
-          await client.query('UPDATE file_uploads SET deleted_at = now() WHERE url = $1 AND deleted_at IS NULL', [fileUrl]);
-        }).catch(() => {});
-      }
-    }
+    await cleanupOrphanedFiles(ctx.group.id, result.urls, data.notes);
 
     realtimeHub.broadcast(ctx.group.id, 'notes', data);
     return data;
@@ -600,10 +621,23 @@ export async function notesRoutes(app: FastifyInstance) {
 
     const body = req.body as { url?: string } | null;
     if (body?.url && body.url.startsWith(`/api/uploads/${ctx.group.id}/`)) {
-      await deleteUploadedUrl(body.url);
-      await withGroupTx(ctx.group.id, async (client) => {
+      const check = await withGroupTx(ctx.group.id, async (client) => {
+        const res = await client.query<{ user_id: string | null }>(
+          'SELECT user_id FROM file_uploads WHERE url = $1 AND deleted_at IS NULL LIMIT 1',
+          [body.url]
+        );
+        const ownerId = res.rows[0]?.user_id;
+        const isMod = hasMinRole(ctx.member.role, 'moderator');
+        if (!isMod && (!ownerId || ownerId !== ctx.user.id)) {
+          return 'forbidden' as const;
+        }
         await client.query('UPDATE file_uploads SET deleted_at = now() WHERE url = $1 AND deleted_at IS NULL', [body.url]);
-      }).catch(() => {});
+        return 'ok' as const;
+      });
+      if (check === 'forbidden') {
+        return reply.code(403).send({ error: 'Видаляти можна лише власні завантажені файли' });
+      }
+      await deleteUploadedUrl(body.url);
     }
     return { success: true };
   });

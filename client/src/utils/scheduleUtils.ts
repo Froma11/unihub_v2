@@ -95,6 +95,23 @@ export function calculateCurrentWeekType(
   return isEvenDiff ? 'num' : 'denom';
 }
 
+export function pluralizeUk(count: number, one: string, few: string, many: string): string {
+  const abs = Math.abs(count) % 100;
+  const last = abs % 10;
+  if (abs >= 11 && abs <= 19) return many;
+  if (last === 1) return one;
+  if (last >= 2 && last <= 4) return few;
+  return many;
+}
+
+export function formatPairsCount(count: number, institutionType: InstitutionType = 'university'): string {
+  const unit =
+    institutionType === 'school'
+      ? pluralizeUk(count, 'урок', 'уроки', 'уроків')
+      : pluralizeUk(count, 'пара', 'пари', 'пар');
+  return `${count} ${unit}`;
+}
+
 export function getWeekTypeLabel(
   weekType: 'num' | 'denom' | 'all' | string,
   institutionType: InstitutionType = 'university'

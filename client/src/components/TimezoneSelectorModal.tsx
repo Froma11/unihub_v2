@@ -39,7 +39,7 @@ export const TimezoneSelectorModal: React.FC<TimezoneSelectorModalProps> = ({
       {/* Modal Header */}
       <div data-sheet-header="true" className="p-5 md:p-6 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-brand-green border border-emerald-200/60 dark:border-emerald-800/60">
+            <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-brand-green dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/60">
               <Globe className="w-6 h-6" />
             </div>
             <div>
@@ -65,7 +65,7 @@ export const TimezoneSelectorModal: React.FC<TimezoneSelectorModalProps> = ({
         {/* Modal Body */}
         <div className="p-5 md:p-6 space-y-5 overflow-y-auto">
           {/* Current Active Status Card */}
-          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-3">
+          <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-700/80 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-2xl">{metadata.flag}</span>
@@ -101,7 +101,7 @@ export const TimezoneSelectorModal: React.FC<TimezoneSelectorModalProps> = ({
 
             {/* Live Pair Preview */}
             <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 pt-1">
-              <Clock className="w-3.5 h-3.5 text-brand-green shrink-0" />
+              <Clock className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400 shrink-0" />
               <span>
                 1 пара: <strong className="text-slate-800 dark:text-slate-200 font-mono">{timeSlots[0].start} – {timeSlots[0].end}</strong>
                 {timeSlots[0].diffMinutes !== 0 && (
@@ -122,7 +122,7 @@ export const TimezoneSelectorModal: React.FC<TimezoneSelectorModalProps> = ({
               }`}
             >
               <div className="flex items-center gap-3">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center text-brand-green">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/10 flex items-center justify-center text-brand-green dark:text-emerald-400">
                   <Compass className="w-4 h-4" />
                 </div>
                 <div>
@@ -135,7 +135,7 @@ export const TimezoneSelectorModal: React.FC<TimezoneSelectorModalProps> = ({
                   </div>
                 </div>
               </div>
-              {mode === 'auto' && <Check className="w-4 h-4 text-brand-green" />}
+              {mode === 'auto' && <Check className="w-4 h-4 text-brand-green dark:text-emerald-400" />}
             </button>
           </div>
 
@@ -154,7 +154,7 @@ export const TimezoneSelectorModal: React.FC<TimezoneSelectorModalProps> = ({
                     onClick={() => setTimeZone(tz.timeZone)}
                     className={`p-2.5 rounded-xl border text-left text-xs transition-all flex items-center justify-between ${
                       isSelected
-                        ? 'bg-emerald-500/10 border-brand-green text-emerald-900 dark:text-emerald-200 font-bold shadow-xs'
+                        ? 'bg-emerald-500/10 border-brand-green text-emerald-900 dark:text-emerald-200 font-bold shadow-sm'
                         : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 text-slate-700 dark:text-slate-300'
                     }`}
                   >
@@ -162,7 +162,7 @@ export const TimezoneSelectorModal: React.FC<TimezoneSelectorModalProps> = ({
                       <span className="text-base shrink-0">{tz.flag}</span>
                       <span className="truncate">{tz.city}</span>
                     </div>
-                    {isSelected && <Check className="w-3.5 h-3.5 text-brand-green shrink-0 ml-1" />}
+                    {isSelected && <Check className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400 shrink-0 ml-1" />}
                   </button>
                 );
               })}

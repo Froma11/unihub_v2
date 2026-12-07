@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { X, Video, Plus, Clock } from 'lucide-react';
-import { SubjectItem, DayOfWeek, WeekType, TimeSlot, Discipline, GroupSubgroup } from '../types';
+import { SubjectItem, DayOfWeek, WeekType, TimeSlot, DayTimeSlots, Discipline, GroupSubgroup } from '../types';
 import { TIME_SLOTS, DAYS } from '../utils/scheduleConstants';
+import { getTimeSlotsForDay } from '../utils/timeSlotUtils';
 import { GoogleMeetIcon } from './GoogleMeetIcon';
 import { TeamsIcon } from './TeamsIcon';
 import { BottomSheetModal } from './BottomSheetModal';
@@ -17,7 +18,9 @@ interface AddSubjectModalProps {
   selectedSubgroupId?: string;
   subgroups?: GroupSubgroup[];
   timeSlots?: TimeSlot[];
+  dayTimeSlots?: DayTimeSlots;
   disciplines?: Discipline[];
+  prefillDiscipline?: Partial<Discipline> | null;
   onOpenBellsModal?: () => void;
   isParityEnabled?: boolean;
 }
@@ -33,18 +36,24 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
   selectedSubgroupId,
   subgroups = [],
   timeSlots = TIME_SLOTS,
+  dayTimeSlots,
   disciplines = [],
+  prefillDiscipline = null,
   onOpenBellsModal,
   isParityEnabled = true,
 }) => {
-  const activeSlots = timeSlots && timeSlots.length > 0 ? timeSlots : TIME_SLOTS;
+  const baseSlots = timeSlots && timeSlots.length > 0 ? timeSlots : TIME_SLOTS;
   const [day, setDay] = useState<DayOfWeek>(defaultDay);
+  const activeSlots = getTimeSlotsForDay(day, baseSlots, dayTimeSlots);
   const [slotId, setSlotId] = useState<number>(defaultSlotId);
   const [weekType, setWeekType] = useState<WeekType>(defaultWeekType || 'all');
   const [name, setName] = useState('');
   const [teacher, setTeacher] = useState('');
+  const [room, setRoom] = useState('');
   const [videoPlatform, setVideoPlatform] = useState<'meet' | 'zoom' | 'teams' | 'none'>('zoom');
-  const [videoUrl, setVideoUrl] = useState('');
+  const [zoomUrl, setZoomUrl] = useState('');
+  const [meetUrl, setMeetUrl] = useState('');
+  const [teamsUrl, setTeamsUrl] = useState('');
   const [classroomUrl, setClassroomUrl] = useState('');
   const [notes, setNotes] = useState('');
   const [subgroupId, setSubgroupId] = useState<string | undefined>(() => {
@@ -76,14 +85,25 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
     if (isOpening) {
       setDay(defaultDay);
       setSlotId(defaultSlotId);
-      setName('');
-      setTeacher('');
-      setVideoPlatform('zoom');
-      setVideoUrl('');
-      setClassroomUrl('');
-      setNotes('');
+      setName(prefillDiscipline?.name || '');
+      setTeacher(prefillDiscipline?.teacher || '');
+      setRoom(prefillDiscipline?.room || '');
+      setZoomUrl(prefillDiscipline?.zoomUrl || '');
+      setMeetUrl(prefillDiscipline?.meetUrl || '');
+      setTeamsUrl(prefillDiscipline?.teamsUrl || '');
+      setVideoPlatform(
+        prefillDiscipline?.teamsUrl
+          ? 'teams'
+          : prefillDiscipline?.meetUrl
+          ? 'meet'
+          : 'zoom'
+      );
+      setClassroomUrl(prefillDiscipline?.classroomUrl || '');
+      setNotes(prefillDiscipline?.notes || '');
       setWeekType(defaultWeekType || 'all');
-      const initialSubgroup = (defaultSubgroupId && defaultSubgroupId !== 'all')
+      const initialSubgroup = prefillDiscipline?.subgroupId
+        ? prefillDiscipline.subgroupId
+        : (defaultSubgroupId && defaultSubgroupId !== 'all')
         ? defaultSubgroupId
         : (selectedSubgroupId && selectedSubgroupId !== 'all' ? selectedSubgroupId : undefined);
       setSubgroupId(initialSubgroup);
@@ -92,6 +112,15 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
 
   if (!isOpen) return null;
 
+  const currentVideoUrl =
+    videoPlatform === 'zoom' ? zoomUrl : videoPlatform === 'meet' ? meetUrl : videoPlatform === 'teams' ? teamsUrl : '';
+
+  const setCurrentVideoUrl = (val: string) => {
+    if (videoPlatform === 'zoom') setZoomUrl(val);
+    else if (videoPlatform === 'meet') setMeetUrl(val);
+    else if (videoPlatform === 'teams') setTeamsUrl(val);
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
@@ -99,19 +128,17 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
       return;
     }
 
-    const cleanClassroom = normalizeUrl(classroomUrl);
-    const cleanVideo = normalizeUrl(videoUrl);
-
     onAdd({
       day,
       slotId,
       weekType: isParityEnabled ? weekType : 'all',
       name: name.trim(),
       teacher: teacher.trim(),
-      zoomUrl: videoPlatform === 'zoom' ? cleanVideo : '',
-      meetUrl: videoPlatform === 'meet' ? cleanVideo : '',
-      teamsUrl: videoPlatform === 'teams' ? cleanVideo : '',
-      classroomUrl: cleanClassroom,
+      room: room.trim(),
+      zoomUrl: normalizeUrl(zoomUrl),
+      meetUrl: normalizeUrl(meetUrl),
+      teamsUrl: normalizeUrl(teamsUrl),
+      classroomUrl: normalizeUrl(classroomUrl),
       notes: notes.trim(),
       subgroupId: subgroupId || undefined,
     });
@@ -120,18 +147,25 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
   };
 
   const handleVideoUrlChange = (val: string) => {
-    setVideoUrl(val);
     const trimmed = val.trim().toLowerCase();
-    // Only auto-detect if platform was 'none' or link clearly pasted
-    if (videoPlatform === 'none' && (trimmed.startsWith('http://') || trimmed.startsWith('https://'))) {
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       if (trimmed.includes('teams.microsoft.com') || trimmed.includes('teams.live.com')) {
         setVideoPlatform('teams');
-      } else if (trimmed.includes('meet.google.com')) {
+        setTeamsUrl(val);
+        return;
+      }
+      if (trimmed.includes('meet.google.com')) {
         setVideoPlatform('meet');
-      } else if (trimmed.includes('zoom.us')) {
+        setMeetUrl(val);
+        return;
+      }
+      if (trimmed.includes('zoom.us')) {
         setVideoPlatform('zoom');
+        setZoomUrl(val);
+        return;
       }
     }
+    setCurrentVideoUrl(val);
   };
 
   return (
@@ -178,20 +212,15 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
                   if (found) {
                     setName(found.name);
                     if (found.teacher) setTeacher(found.teacher);
+                    if (found.room) setRoom(found.room);
                     if (found.classroomUrl) setClassroomUrl(found.classroomUrl);
-                    if (found.teamsUrl) {
-                      setVideoPlatform('teams');
-                      setVideoUrl(found.teamsUrl);
-                    } else if (found.meetUrl) {
-                      setVideoPlatform('meet');
-                      setVideoUrl(found.meetUrl);
-                    } else if (found.zoomUrl) {
-                      setVideoPlatform('zoom');
-                      setVideoUrl(found.zoomUrl);
-                    }
-                    if (found.subgroupId) {
-                      setSubgroupId(found.subgroupId);
-                    }
+                    setZoomUrl(found.zoomUrl || '');
+                    setMeetUrl(found.meetUrl || '');
+                    setTeamsUrl(found.teamsUrl || '');
+                    if (found.teamsUrl) setVideoPlatform('teams');
+                    else if (found.meetUrl) setVideoPlatform('meet');
+                    else if (found.zoomUrl) setVideoPlatform('zoom');
+                    if (found.subgroupId) setSubgroupId(found.subgroupId);
                   }
                   e.target.value = '';
                 }}
@@ -236,7 +265,7 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
                   <button
                     type="button"
                     onClick={onOpenBellsModal}
-                    className="text-[11px] font-bold text-brand-green hover:underline flex items-center gap-1"
+                    className="text-[11px] font-bold text-brand-green dark:text-emerald-400 hover:underline flex items-center gap-1"
                     title="Налаштувати розклад дзвінків (час пар)"
                   >
                     <Clock className="w-3 h-3" />
@@ -300,7 +329,7 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
                     onClick={() => setWeekType(t.id)}
                     className={`py-2 px-3 rounded-xl border text-xs font-semibold text-center transition-all ${
                       weekType === t.id
-                        ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green'
+                        ? 'border-brand-green bg-emerald-50 dark:bg-emerald-950/40 text-brand-green dark:text-emerald-400'
                         : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                     }`}
                   >
@@ -326,17 +355,14 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
                 const found = disciplines.find(d => d.name.trim().toLowerCase() === val.trim().toLowerCase());
                 if (found) {
                   if (found.teacher) setTeacher(found.teacher);
+                  if (found.room) setRoom(found.room);
                   if (found.classroomUrl) setClassroomUrl(found.classroomUrl);
-                  if (found.teamsUrl) {
-                    setVideoPlatform('teams');
-                    setVideoUrl(found.teamsUrl);
-                  } else if (found.meetUrl) {
-                    setVideoPlatform('meet');
-                    setVideoUrl(found.meetUrl);
-                  } else if (found.zoomUrl) {
-                    setVideoPlatform('zoom');
-                    setVideoUrl(found.zoomUrl);
-                  }
+                  if (found.zoomUrl) setZoomUrl(found.zoomUrl);
+                  if (found.meetUrl) setMeetUrl(found.meetUrl);
+                  if (found.teamsUrl) setTeamsUrl(found.teamsUrl);
+                  if (found.teamsUrl) setVideoPlatform('teams');
+                  else if (found.meetUrl) setVideoPlatform('meet');
+                  else if (found.zoomUrl) setVideoPlatform('zoom');
                 }
                 if (found?.subgroupId) {
                   setSubgroupId(found.subgroupId);
@@ -377,19 +403,20 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
               Відеозв'язок (де проходить пара)
             </label>
             
-            {/* Platform Selector Buttons */}
+            {/* Platform Selector Buttons (preserves all platform URLs independently) */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               <button
                 type="button"
                 onClick={() => setVideoPlatform('zoom')}
                 className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                   videoPlatform === 'zoom'
-                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20'
+                    ? 'border-sky-500 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 ring-2 ring-sky-500/20'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
-                <Video className="w-3.5 h-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <Video className="w-3.5 h-3.5 shrink-0 text-sky-600 dark:text-sky-400" />
                 <span>Zoom</span>
+                {zoomUrl && <span className="w-1.5 h-1.5 rounded-full bg-sky-500 shrink-0" />}
               </button>
 
               <button
@@ -397,12 +424,13 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
                 onClick={() => setVideoPlatform('meet')}
                 className={`py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 transition-all ${
                   videoPlatform === 'meet'
-                    ? 'border-cyan-500 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 ring-2 ring-cyan-500/20'
+                    ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 ring-2 ring-emerald-500/20'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'
                 }`}
               >
                 <GoogleMeetIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Meet</span>
+                {meetUrl && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />}
               </button>
 
               <button
@@ -416,13 +444,16 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
               >
                 <TeamsIcon className="w-3.5 h-3.5 shrink-0" />
                 <span>Teams</span>
+                {teamsUrl && <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0" />}
               </button>
 
               <button
                 type="button"
                 onClick={() => {
                   setVideoPlatform('none');
-                  setVideoUrl('');
+                  setZoomUrl('');
+                  setMeetUrl('');
+                  setTeamsUrl('');
                 }}
                 className={`py-2 px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                   videoPlatform === 'none'
@@ -435,17 +466,17 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
               </button>
             </div>
 
-            {/* Single Input Field based on selected platform */}
+            {/* Input Field based on selected platform */}
             {videoPlatform !== 'none' ? (
               <div className="space-y-1.5 animate-fade-in">
                 <div className="relative">
                   <input
                     type="text"
-                    value={videoUrl}
+                    value={currentVideoUrl}
                     onChange={(e) => handleVideoUrlChange(e.target.value)}
                     onBlur={(e) => {
                       const norm = normalizeUrl(e.target.value);
-                      if (norm !== e.target.value) setVideoUrl(norm);
+                      if (norm !== e.target.value) setCurrentVideoUrl(norm);
                     }}
                     placeholder={
                       videoPlatform === 'teams'
@@ -458,14 +489,14 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
                       videoPlatform === 'teams'
                         ? 'border-indigo-300 dark:border-indigo-800/80 focus:border-indigo-500'
                         : videoPlatform === 'meet'
-                        ? 'border-cyan-300 dark:border-cyan-800/80 focus:border-cyan-500'
-                        : 'border-emerald-300 dark:border-emerald-800/80 focus:border-brand-green'
+                        ? 'border-emerald-300 dark:border-emerald-800/80 focus:border-emerald-500'
+                        : 'border-sky-300 dark:border-sky-800/80 focus:border-sky-500'
                     }`}
                   />
-                  {videoUrl && (
+                  {currentVideoUrl && (
                     <button
                       type="button"
-                      onClick={() => setVideoUrl('')}
+                      onClick={() => setCurrentVideoUrl('')}
                       className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
                       title="Очистити посилання"
                     >
@@ -476,7 +507,7 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
               </div>
             ) : (
               <p className="text-[11px] text-slate-400 dark:text-slate-500 italic px-1">
-                Пара проводиться очно або посилання на відеозв'язок не потрібне
+                Пара проводиться очно або посилання на відеозв&apos;язок не потрібне
               </p>
             )}
           </div>
@@ -511,41 +542,56 @@ export const AddSubjectModal: React.FC<AddSubjectModalProps> = ({
             </div>
           </div>
 
-          {/* Notes / Room */}
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
-                Аудиторія / Нотатки (необов'язково)
+          {/* Room & Notes */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                Аудиторія / Кабінет
               </label>
-              {notes && (
-                <button
-                  type="button"
-                  onClick={() => setNotes('')}
-                  className="text-[11px] text-red-500 hover:text-red-700 dark:hover:text-red-400 font-semibold flex items-center gap-1 transition-colors"
-                >
-                  <X className="w-3 h-3" />
-                  <span>Очистити</span>
-                </button>
-              )}
-            </div>
-            <div className="relative">
               <input
                 type="text"
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                placeholder="Ауд. 204, або Лекція..."
-                className={`w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:border-brand-green ${notes ? 'pr-9' : ''}`}
+                value={room}
+                onChange={(e) => setRoom(e.target.value)}
+                placeholder="Ауд. 204, корп. 1"
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:border-brand-green"
               />
-              {notes && (
-                <button
-                  type="button"
-                  onClick={() => setNotes('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors"
-                  title="Стерти нотатку"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">
+                  Нотатки (тип пари)
+                </label>
+                {notes && (
+                  <button
+                    type="button"
+                    onClick={() => setNotes('')}
+                    className="text-[11px] text-red-500 hover:text-red-700 dark:hover:text-red-400 font-semibold flex items-center gap-1 transition-colors"
+                  >
+                    <X className="w-3 h-3" />
+                    <span>Очистити</span>
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  placeholder="Лекція, Лабораторна..."
+                  className={`w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white text-xs focus:outline-none focus:border-brand-green ${notes ? 'pr-9' : ''}`}
+                />
+                {notes && (
+                  <button
+                    type="button"
+                    onClick={() => setNotes('')}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-red-500 dark:hover:text-red-400 rounded-lg transition-colors"
+                    title="Стерти нотатку"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 

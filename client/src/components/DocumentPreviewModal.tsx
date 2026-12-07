@@ -319,7 +319,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
           className="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-slate-50/80 dark:bg-slate-900"
         >
           <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="w-10 h-10 rounded-2xl bg-brand-green/10 text-brand-green flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-brand-green/10 text-brand-green dark:text-emerald-400 flex items-center justify-center shrink-0">
               {kind === 'xlsx' || kind === 'csv' ? (
                 <FileSpreadsheet className="w-5 h-5" />
               ) : kind === 'video' ? (
@@ -430,8 +430,8 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
         {/* Body */}
         <div className="flex-1 min-h-0 relative bg-slate-100 dark:bg-slate-950/70 flex flex-col overflow-hidden">
           {loading && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/80 dark:bg-slate-900/80 backdrop-blur-xs">
-              <Loader2 className="w-8 h-8 animate-spin text-brand-green" />
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/80 dark:bg-slate-900/80 backdrop-blur-sm">
+              <Loader2 className="w-8 h-8 animate-spin text-brand-green dark:text-emerald-400" />
               <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 Відкриваємо документ...
               </span>
@@ -492,7 +492,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
 
               <div className="flex-1 overflow-auto p-3 sm:p-4">
                 {activeSheet && activeSheet.rows.length > 0 ? (
-                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-auto shadow-xs">
+                  <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-auto shadow-sm">
                     <table className="min-w-full border-collapse text-xs">
                       <tbody>
                         {activeSheet.rows.map((row, rIdx) => (
@@ -529,7 +529,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
 
           {!error && kind === 'text' && textContent !== null && (
             <div className="flex-1 overflow-auto p-3 sm:p-5">
-              <pre className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-[13px] font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words leading-relaxed shadow-xs">
+              <pre className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs sm:text-[13px] font-mono text-slate-800 dark:text-slate-200 whitespace-pre-wrap break-words leading-relaxed shadow-sm">
                 {textContent}
               </pre>
             </div>
@@ -553,7 +553,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
 
           {!error && kind === 'audio' && (
             <div className="flex-1 flex flex-col items-center justify-center p-6 gap-4">
-              <div className="w-16 h-16 rounded-3xl bg-brand-green/15 text-brand-green flex items-center justify-center">
+              <div className="w-16 h-16 rounded-3xl bg-brand-green/15 text-brand-green dark:text-emerald-400 flex items-center justify-center">
                 <Music className="w-8 h-8" />
               </div>
               <audio src={inlineUrl} controls className="w-full max-w-md" />

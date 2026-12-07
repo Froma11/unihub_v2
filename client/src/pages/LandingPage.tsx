@@ -97,6 +97,9 @@ export const LandingPage: React.FC = () => {
   }, [isLoading, user, groups, navigate]);
 
   const handleDemoInviteCopy = () => {
+    try {
+      void navigator.clipboard?.writeText(`${window.location.origin}/demo`);
+    } catch {}
     setCopiedInvite(true);
     setTimeout(() => setCopiedInvite(false), 1800);
   };
@@ -119,21 +122,21 @@ export const LandingPage: React.FC = () => {
               <GraduationCap className="w-5 h-5" />
             </div>
             <span className="font-black text-lg tracking-tight">
-              UniHub <span className="text-brand-green">2.0</span>
+              UniHub <span className="text-brand-green dark:text-emerald-400">2.0</span>
             </span>
           </Link>
 
           <nav className="hidden md:flex items-center gap-6 text-xs font-bold text-slate-600 dark:text-slate-300">
-            <a href="#preview" className="hover:text-brand-green transition-colors">
+            <a href="#preview" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
               Інтерфейс
             </a>
-            <a href="#settings-bento" className="hover:text-brand-green transition-colors">
+            <a href="#settings-bento" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
               Налаштування
             </a>
-            <a href="#roles" className="hover:text-brand-green transition-colors">
+            <a href="#roles" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
               Ролі та безпека
             </a>
-            <a href="#steps" className="hover:text-brand-green transition-colors">
+            <a href="#steps" className="hover:text-brand-green dark:hover:text-emerald-400 transition-colors">
               Як почати
             </a>
           </nav>
@@ -177,9 +180,9 @@ export const LandingPage: React.FC = () => {
 
       <main className="flex-1 relative z-10">
         {/* 1. HERO SECTION */}
-        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 sm:pt-18 pb-12 sm:pb-16">
+        <section className="max-w-6xl mx-auto px-4 sm:px-6 pt-12 sm:pt-20 pb-12 sm:pb-16">
           <div className="max-w-3xl mx-auto text-center space-y-6 animate-reveal-up">
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50/90 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 text-xs font-bold shadow-xs">
+            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-emerald-50/90 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800/80 text-emerald-700 dark:text-emerald-300 text-xs font-bold shadow-sm">
               <GraduationCap className="w-4 h-4" />
               <span>Єдиний простір для вашої навчальної групи</span>
             </div>
@@ -206,9 +209,9 @@ export const LandingPage: React.FC = () => {
 
               <Link
                 to="/demo"
-                className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 hover:border-brand-green text-slate-800 dark:text-slate-100 text-sm font-bold flex items-center justify-center gap-2 transition-all hover:-translate-y-0.5 shadow-xs"
+                className="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 hover:border-brand-green text-slate-800 dark:text-slate-100 text-sm font-bold flex items-center justify-center gap-2 transition-all hover:-translate-y-0.5 shadow-sm"
               >
-                <Play className="w-4 h-4 text-brand-green" />
+                <Play className="w-4 h-4 text-brand-green dark:text-emerald-400" />
                 <span>Живе демо без реєстрації</span>
               </Link>
             </div>
@@ -216,13 +219,13 @@ export const LandingPage: React.FC = () => {
             {/* Quick Capabilities Badges */}
             <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-3 text-[11px] sm:text-xs font-bold text-slate-500 dark:text-slate-400">
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-brand-green" /> Вхід через Google, Telegram або Email
+                <CheckCircle2 className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" /> Вхід через Google, Telegram або Email
               </span>
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-brand-green" /> Мобільна PWA-версія
+                <CheckCircle2 className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" /> Мобільна PWA-версія
               </span>
               <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-3.5 h-3.5 text-brand-green" /> PostgreSQL RLS ізоляція
+                <CheckCircle2 className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" /> PostgreSQL RLS ізоляція
               </span>
             </div>
           </div>
@@ -271,7 +274,7 @@ export const LandingPage: React.FC = () => {
         <section id="preview" className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
           <div style={{ animationDelay: '120ms' }} className="animate-reveal-up">
             <div className="text-center max-w-2xl mx-auto space-y-2.5 mb-8">
-              <div className="text-xs font-black uppercase tracking-widest text-brand-green">
+              <div className="text-xs font-black uppercase tracking-widest text-brand-green dark:text-emerald-400">
                 Інтерактивний огляд
               </div>
               <h2 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white">
@@ -346,7 +349,7 @@ export const LandingPage: React.FC = () => {
                         className="w-full py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-[11px] font-bold flex items-center justify-center gap-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition-colors"
                       >
                         {copiedInvite ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
-                        <span>{copiedInvite ? 'Посилання скопійовано!' : 'Копіювати інвайт'}</span>
+                        <span>{copiedInvite ? 'Демо-посилання скопійовано!' : 'Копіювати інвайт'}</span>
                       </button>
                     </div>
 
@@ -379,7 +382,7 @@ export const LandingPage: React.FC = () => {
                   </div>
 
                   <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800 flex items-center gap-2.5">
-                    <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950 text-brand-green font-black text-xs flex items-center justify-center">
+                    <div className="w-8 h-8 rounded-full bg-emerald-100 dark:bg-emerald-950 text-brand-green dark:text-emerald-400 font-black text-xs flex items-center justify-center">
                       ЮР
                     </div>
                     <div className="min-w-0">
@@ -440,7 +443,7 @@ export const LandingPage: React.FC = () => {
                             className={`p-3.5 rounded-2xl border flex items-center justify-between gap-3 ${
                               row.active
                                 ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-brand-green/50'
-                                : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-800'
+                                : 'bg-slate-50/70 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-700/80'
                             } ${row.done ? 'opacity-60' : ''}`}
                           >
                             <div className="flex items-center gap-3 min-w-0">
@@ -468,7 +471,7 @@ export const LandingPage: React.FC = () => {
                             onClick={() => setPreviewParity('num')}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                               previewParity === 'num'
-                                ? 'bg-white dark:bg-slate-900 text-brand-green shadow-xs'
+                                ? 'bg-white dark:bg-slate-900 text-brand-green dark:text-emerald-400 shadow-sm'
                                 : 'text-slate-500'
                             }`}
                           >
@@ -479,7 +482,7 @@ export const LandingPage: React.FC = () => {
                             onClick={() => setPreviewParity('denom')}
                             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
                               previewParity === 'denom'
-                                ? 'bg-white dark:bg-slate-900 text-brand-green shadow-xs'
+                                ? 'bg-white dark:bg-slate-900 text-brand-green dark:text-emerald-400 shadow-sm'
                                 : 'text-slate-500'
                             }`}
                           >
@@ -520,7 +523,7 @@ export const LandingPage: React.FC = () => {
                             className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70 space-y-2.5"
                           >
                             <div className="flex items-center justify-between text-[10px] font-bold">
-                              <span className="text-brand-green uppercase">{card.day}</span>
+                              <span className="text-brand-green dark:text-emerald-400 uppercase">{card.day}</span>
                               <span className="px-2 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
                                 {card.tag}
                               </span>
@@ -557,7 +560,7 @@ export const LandingPage: React.FC = () => {
                       </div>
 
                       <div className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-3">
-                        <div className="text-xs font-bold uppercase text-brand-green flex items-center gap-1.5">
+                        <div className="text-xs font-bold uppercase text-brand-green dark:text-emerald-400 flex items-center gap-1.5">
                           <Phone className="w-3.5 h-3.5" /> Контакти групи
                         </div>
                         <div className="space-y-2 text-xs">
@@ -566,7 +569,7 @@ export const LandingPage: React.FC = () => {
                               <div className="font-bold">Деканат факультету</div>
                               <div className="text-[11px] text-slate-400">Ауд. 112 • Пн–Пт 09:00–17:00</div>
                             </div>
-                            <span className="font-mono text-brand-green font-bold">+380 (67) ...</span>
+                            <span className="font-mono text-brand-green dark:text-emerald-400 font-bold">+380 (67) ...</span>
                           </div>
                           <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 flex justify-between items-center">
                             <div>
@@ -584,7 +587,7 @@ export const LandingPage: React.FC = () => {
                     <div key="set" className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-mac-tab">
                       <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2.5">
                         <div className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1.5">
-                          <Users className="w-3.5 h-3.5 text-brand-green" /> Керування ролями
+                          <Users className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" /> Керування ролями
                         </div>
                         {[
                           { name: 'Юрій К.', role: 'Власник', cls: 'bg-amber-500/15 text-amber-600 dark:text-amber-300' },
@@ -600,7 +603,7 @@ export const LandingPage: React.FC = () => {
 
                       <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 space-y-2.5">
                         <div className="text-xs font-bold uppercase text-slate-500 flex items-center gap-1.5">
-                          <Sliders className="w-3.5 h-3.5 text-brand-green" /> Параметри простору
+                          <Sliders className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" /> Параметри простору
                         </div>
                         <div className="space-y-2 text-xs">
                           <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 flex justify-between">
@@ -613,7 +616,7 @@ export const LandingPage: React.FC = () => {
                           </div>
                           <div className="p-2.5 rounded-xl bg-white dark:bg-slate-900 flex justify-between">
                             <span className="text-slate-500">Модулі</span>
-                            <span className="font-bold text-brand-green">Нотатки • Біржа • Викладачі</span>
+                            <span className="font-bold text-brand-green dark:text-emerald-400">Нотатки • Біржа • Викладачі</span>
                           </div>
                         </div>
                       </div>
@@ -629,7 +632,7 @@ export const LandingPage: React.FC = () => {
         <section id="settings-bento" className="max-w-6xl mx-auto px-4 sm:px-6 py-12 sm:py-16">
           <RevealBlock>
             <div className="text-center max-w-2xl mx-auto space-y-2.5 mb-10">
-              <div className="text-xs font-black uppercase tracking-widest text-brand-green">
+              <div className="text-xs font-black uppercase tracking-widest text-brand-green dark:text-emerald-400">
                 Налаштовується під будь-який заклад
               </div>
               <h2 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white">
@@ -643,7 +646,7 @@ export const LandingPage: React.FC = () => {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
               {/* Bells Customization */}
               <div className="p-6 rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 shadow-card space-y-4">
-                <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-brand-green flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 text-brand-green dark:text-emerald-400 flex items-center justify-center">
                   <Clock className="w-5 h-5" />
                 </div>
                 <h3 className="text-base font-bold">Свій розклад дзвінків</h3>
@@ -666,7 +669,7 @@ export const LandingPage: React.FC = () => {
                   Обирайте вашу область України у налаштуваннях. А студенти, що зараз за кордоном, бачать час усіх пар автоматично у своєму локальному часовому поясі.
                 </p>
                 <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-[11px] font-bold">
-                  <span className="flex items-center gap-1.5"><Globe className="w-3.5 h-3.5 text-brand-green" /> Київ → Берлін</span>
+                  <span className="flex items-center gap-1.5"><Globe className="w-3.5 h-3.5 text-brand-green dark:text-emerald-400" /> Київ → Берлін</span>
                   <span className="text-emerald-600 dark:text-emerald-400">-1 год авто</span>
                 </div>
               </div>
@@ -681,9 +684,9 @@ export const LandingPage: React.FC = () => {
                   Можна увімкнути або вимкнути «Базу викладачів», «Студентську біржу», «Замітки», «Тривоги», суботнє навчання та поділ на підгрупи.
                 </p>
                 <div className="flex flex-wrap gap-1.5 pt-1 text-[10px] font-bold">
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-brand-green">Розклад ✓</span>
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-brand-green">Замітки ✓</span>
-                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-brand-green">Викладачі ✓</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-brand-green dark:text-emerald-400">Розклад ✓</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-brand-green dark:text-emerald-400">Замітки ✓</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 text-brand-green dark:text-emerald-400">Викладачі ✓</span>
                   <span className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 flex items-center gap-1">
                     <Briefcase className="w-3 h-3" /> Біржа ✓
                   </span>
@@ -732,7 +735,7 @@ export const LandingPage: React.FC = () => {
             <div className="rounded-3xl bg-white/95 dark:bg-slate-900/95 border border-slate-200/80 dark:border-slate-800 p-7 sm:p-10 shadow-card space-y-8">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
                 <div className="space-y-2 max-w-2xl">
-                  <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-brand-green">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-brand-green dark:text-emerald-400">
                     <ShieldCheck className="w-4 h-4" /> Архітектура та ролі
                   </div>
                   <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
@@ -743,7 +746,7 @@ export const LandingPage: React.FC = () => {
                   </p>
                 </div>
                 <div className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs font-bold shrink-0">
-                  <Lock className="w-4 h-4 text-brand-green" />
+                  <Lock className="w-4 h-4 text-brand-green dark:text-emerald-400" />
                   <span>Row-Level Security Enabled</span>
                 </div>
               </div>
@@ -791,7 +794,7 @@ export const LandingPage: React.FC = () => {
                     <ul className="space-y-2.5">
                       {r.items.map((txt) => (
                         <li key={txt} className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300">
-                          <CheckCircle2 className="w-4 h-4 text-brand-green shrink-0 mt-0.5" />
+                          <CheckCircle2 className="w-4 h-4 text-brand-green dark:text-emerald-400 shrink-0 mt-0.5" />
                           <span>{txt}</span>
                         </li>
                       ))}
@@ -832,7 +835,7 @@ export const LandingPage: React.FC = () => {
                     key={s.step}
                     className="p-5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-700/60 space-y-2"
                   >
-                    <div className="flex items-center gap-2 text-brand-green font-black text-sm">
+                    <div className="flex items-center gap-2 text-brand-green dark:text-emerald-400 font-black text-sm">
                       <CheckCircle2 className="w-4 h-4" />
                       <span>Крок {s.step}</span>
                     </div>
