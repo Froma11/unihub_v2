@@ -77,6 +77,38 @@ export interface SubjectItem {
   subgroupId?: string;
 }
 
+export type ScheduleExceptionKind = 'cancel' | 'reschedule' | 'extra';
+
+export interface ScheduleException {
+  id: string;
+  kind: ScheduleExceptionKind;
+  date: string; // YYYY-MM-DD
+  targetScheduleItemId?: string;
+  newDate?: string; // YYYY-MM-DD
+  slotId?: number;
+  name?: string;
+  teacher?: string;
+  zoomUrl?: string;
+  meetUrl?: string;
+  teamsUrl?: string;
+  classroomUrl?: string;
+  notes?: string;
+  room?: string;
+  subgroupId?: string;
+  reason?: string;
+}
+
+export interface ResolvedSubjectItem extends SubjectItem {
+  exceptionId?: string;
+  exceptionStatus?: 'cancelled' | 'moved_out' | 'moved_in' | 'override' | 'extra';
+  exceptionDate?: string;
+  movedFromDate?: string;
+  movedToDate?: string;
+  movedToSlotId?: number;
+  exceptionReason?: string;
+  baseScheduleItemId?: string;
+}
+
 export type ClassStatusState = 'ongoing' | 'break' | 'before_day' | 'after_day' | 'weekend';
 
 export interface ActiveClassInfo {
@@ -250,6 +282,7 @@ export interface TelegramNotificationPrefs {
 export interface AuthUser {
   id: string;
   email: string | null;
+  hasPassword?: boolean;
   nickname: string;
   avatarUrl: string | null;
   avatarFrame: AvatarFrameType;
@@ -259,6 +292,17 @@ export interface AuthUser {
   telegramNotifications?: TelegramNotificationPrefs;
   stats: UserStats;
   createdAt: string;
+}
+
+export interface UserSessionInfo {
+  id: string;
+  deviceLabel: string;
+  userAgent: string | null;
+  ipAddress: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  isCurrent: boolean;
 }
 
 export interface GroupSubgroup {

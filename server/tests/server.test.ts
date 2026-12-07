@@ -13,6 +13,12 @@ import { resolveInlineMimeType } from '../src/uploads.js';
 import { evaluateKyivScheduleMoment } from '../src/telegramNotifier.js';
 import { mapListingRow, sanitizeMarketplaceForBroadcast } from '../src/routes/marketplace.js';
 import { sanitizeTeachersForBroadcast } from '../src/routes/teachers.js';
+import { parseUserAgentLabel } from '../src/auth/session.js';
+import {
+  resolveActiveScheduleForDate,
+  ScheduleExceptionRecord,
+  ScheduleItemRecord,
+} from '../src/scheduleResolver.js';
 
 describe('crypto helpers', () => {
   it('hashes and verifies password with scrypt', async () => {
@@ -174,5 +180,125 @@ describe('anonymity sanitization', () => {
     const comment = (sanitized[0].comments as Array<Record<string, unknown>>)[0];
     expect(comment.isMine).toBeUndefined();
     expect(comment.authorNickname).toBe('Анонімний студент');
+  });
+});
+
+describe('session device label parser', () => {
+  it('parses browser and OS cleanly', () => {
+    expect(parseUserAgentLabel('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0.0.0 Safari/537.36')).toBe(
+      'Chrome • Windows'
+    );
+    expect(parseUserAgentLabel('Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Safari/604.1')).toBe(
+      'Safari • iOS'
+    );
+    expect(parseUserAgentLabel('')).toBe('Невідомий пристрій');
+  });
+});
+
+describe('single-date schedule exceptions resolver', () => {
+  const itemA: ScheduleItemRecord = {
+    id: 's-1',
+    slot_id: 1,
+    week_type: 'all',
+    name: 'Матан',
+    teacher: 'Іванов',
+    room: '101',
+    zoom_url: 'https://zoom.us/1',
+    meet_url: null,
+    teams_url: null,
+    subgroup_id: null,
+    is_holiday: false,
+  };
+  const itemB: ScheduleItemRecord = {
+    id: 's-2',
+    slot_id: 2,
+    week_type: 'num',
+    name: 'Фізика',
+    teacher: 'Петров',
+    room: '202',
+    zoom_url: null,
+    meet_url: 'https://meet.google.com/abc-defg-hij',
+    teams_url: null,
+    subgroup_id: 'sub-1',
+    is_holiday: false,
+  };
+  const allById = new Map<string, ScheduleItemRecord>([
+    [itemA.id, itemA],
+    [itemB.id, itemB],
+  ]);
+
+  it('cancels on target date, moves cross-day with original metadata, and keeps extra one-offs', () => {
+    const exceptions: ScheduleExceptionRecord[] = [
+      {
+        id: 'ex-cancel',
+        kind: 'cancel',
+        exception_date: '2026-12-07',
+        target_schedule_item_id: 's-1',
+        new_date: null,
+        slot_id: null,
+        name: null,
+        teacher: null,
+        zoom_url: null,
+        meet_url: null,
+        teams_url: null,
+        classroom_url: null,
+        notes: null,
+        room: null,
+        subgroup_id: null,
+        reason: 'Хвороба викладача',
+      },
+      {
+        id: 'ex-move',
+        kind: 'reschedule',
+        exception_date: '2026-12-07',
+        target_schedule_item_id: 's-2',
+        new_date: '2026-12-09',
+        slot_id: 4,
+        name: null,
+        teacher: null,
+        zoom_url: null,
+        meet_url: null,
+        teams_url: null,
+        classroom_url: null,
+        notes: null,
+        room: '305',
+        subgroup_id: null,
+        reason: 'Перенос',
+      },
+      {
+        id: 'ex-extra',
+        kind: 'extra',
+        exception_date: '2026-12-07',
+        target_schedule_item_id: null,
+        new_date: null,
+        slot_id: 3,
+        name: 'Консультація перед іспитом',
+        teacher: 'Сидорова',
+        zoom_url: 'https://zoom.us/extra',
+        meet_url: null,
+        teams_url: null,
+        classroom_url: null,
+        notes: null,
+        room: null,
+        subgroup_id: null,
+        reason: 'Залік',
+      },
+    ];
+
+    // Source Monday 2026-12-07: s-1 cancelled, s-2 moved away, extra appears at slot 3
+    const monResolved = resolveActiveScheduleForDate([itemA, itemB], allById, exceptions, '2026-12-07', 'num', true);
+    expect(monResolved).toHaveLength(1);
+    expect(monResolved[0].name).toBe('Консультація перед іспитом');
+    expect(monResolved[0].exception_id).toBe('ex-extra');
+    expect(monResolved[0].schedule_item_id).toBeNull();
+
+    // Destination Wednesday 2026-12-09: incoming rescheduled s-2 appears at slot 4 with room 305 & inherited Meet link
+    const wedResolved = resolveActiveScheduleForDate([], allById, exceptions, '2026-12-09', 'num', true);
+    expect(wedResolved).toHaveLength(1);
+    expect(wedResolved[0].name).toBe('Фізика');
+    expect(wedResolved[0].slot_id).toBe(4);
+    expect(wedResolved[0].room).toBe('305');
+    expect(wedResolved[0].meet_url).toBe('https://meet.google.com/abc-defg-hij');
+    expect(wedResolved[0].rescheduledFrom).toBe('2026-12-07');
   });
 });

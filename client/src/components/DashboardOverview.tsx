@@ -11,9 +11,9 @@ import {
   FileCheck2,
   Sun,
 } from 'lucide-react';
-import { AcademicPeriodMode, SubjectItem, ActiveClassInfo, TimeSlot, DayOfWeek, SaturdayConfig, GroupAnnouncement } from '../types';
+import { AcademicPeriodMode, SubjectItem, ActiveClassInfo, TimeSlot, DayOfWeek, SaturdayConfig, GroupAnnouncement, ScheduleException, ResolvedSubjectItem } from '../types';
 import { TIME_SLOTS } from '../utils/scheduleConstants';
-import { formatPairsCount, getDayOfWeekKey, getMappedDayUkrainianLabel, getWeekTypeLabel } from '../utils/scheduleUtils';
+import { formatPairsCount, getDayOfWeekKey, getMappedDayUkrainianLabel, getWeekTypeLabel, resolveDateSchedule } from '../utils/scheduleUtils';
 import { LivePairWidget } from './LivePairWidget';
 import { TodayTimeline } from './TodayTimeline';
 import { BottomSheetModal } from './BottomSheetModal';
@@ -22,10 +22,13 @@ import { haptics } from '../utils/haptics';
 
 interface DashboardOverviewProps {
   schedule: SubjectItem[];
+  scheduleExceptions?: ScheduleException[];
   effectiveDate: Date;
   currentWeekType: 'num' | 'denom';
   activeClassInfo: ActiveClassInfo;
-  onEditSubject: (subject: SubjectItem) => void;
+  onEditSubject: (subject: ResolvedSubjectItem) => void;
+  onManageException?: (subject: ResolvedSubjectItem) => void;
+  onRemoveException?: (exceptionId: string) => void;
   onViewAllWeek: () => void;
   onNavigateLinks?: () => void;
   onNavigateNotes?: () => void;
@@ -68,10 +71,13 @@ function formatRelativeTimeUk(timestamp: number): string {
 
 export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   schedule,
+  scheduleExceptions = [],
   effectiveDate,
   currentWeekType,
   activeClassInfo,
   onEditSubject,
+  onManageException,
+  onRemoveException,
   onViewAllWeek,
   onNavigateLinks,
   onNavigateNotes,
@@ -100,10 +106,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   academicMode = 'study',
 }) => {
   const currentDayKey = getDayOfWeekKey(effectiveDate, saturdayConfig);
-  const targetDay =
-    currentDayKey === 'sat'
-      ? (saturdayConfig?.mode === 'duplicate' ? (saturdayMappedDay || 'wed') : 'sat')
-      : currentDayKey;
   const slots = timeSlots || TIME_SLOTS;
 
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<GroupAnnouncement | null>(null);
@@ -119,20 +121,19 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     return sortedAnnouncements.slice(0, 3);
   }, [sortedAnnouncements]);
 
-  // Today's classes count
+  // Today's active classes count (accounting for cancellations, reschedules & one-off extras)
   const todayClasses = React.useMemo(() => {
-    if (currentDayKey === 'weekend') return [];
-    return schedule
-      .filter(item => {
-        if (item.day !== targetDay) return false;
-        if (isParityEnabled && item.weekType !== 'all' && item.weekType !== currentWeekType) return false;
-        if (item.isHoliday) return false;
-        if (selectedElectiveId && selectedElectiveId !== 'all' && item.subgroupId && item.subgroupId !== selectedElectiveId) {
-          return false;
-        }
-        return true;
-      });
-  }, [schedule, currentDayKey, targetDay, currentWeekType, isParityEnabled, selectedElectiveId]);
+    return resolveDateSchedule(
+      schedule,
+      scheduleExceptions,
+      effectiveDate,
+      currentWeekType,
+      saturdayConfig,
+      isParityEnabled,
+      selectedElectiveId,
+      false
+    ).filter((item) => !item.isHoliday);
+  }, [schedule, scheduleExceptions, effectiveDate, currentWeekType, saturdayConfig, isParityEnabled, selectedElectiveId]);
 
   // Unique subjects count & unique Zoom/Meet links configured (no duplicate slots)
   const { totalUniqueSubjects, videoConfiguredCount } = React.useMemo(() => {
@@ -294,10 +295,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {/* 2. Today's Timeline with properly proportioned cards */}
             <TodayTimeline
               schedule={schedule}
+              scheduleExceptions={scheduleExceptions}
               effectiveDate={effectiveDate}
               currentWeekType={currentWeekType}
               activeClassInfo={activeClassInfo}
               onEdit={onEditSubject}
+              onManageException={onManageException}
+              onRemoveException={onRemoveException}
               onViewAllWeek={onViewAllWeek}
               isEditMode={isEditMode}
               timeSlots={timeSlots}

@@ -1,6 +1,11 @@
 import { config, hasTelegramAuth } from './config.js';
 import { query, withGroupTx } from './db.js';
 import { GroupSettings, TimeSlot } from './defaults.js';
+import {
+  resolveActiveScheduleForDate,
+  ScheduleExceptionRecord,
+  ScheduleItemRecord,
+} from './scheduleResolver.js';
 
 type DayOfWeek = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat';
 
@@ -237,26 +242,54 @@ async function runNotificationTick(): Promise<void> {
       const settings = sample.group_settings || {};
       if (settings.academicMode === 'vacation') continue;
       const evalRes = evaluateKyivScheduleMoment(now, settings);
-      if (!evalRes.effectiveDay || evalRes.activeSlots.length === 0) continue;
+      const effectiveSlots =
+        evalRes.activeSlots.length > 0
+          ? evalRes.activeSlots
+          : Array.isArray(settings.timeSlots)
+            ? settings.timeSlots
+            : [];
+      if (effectiveSlots.length === 0) continue;
 
       const parityEnabled = settings.parityEnabled !== false;
       const slotMap = new Map<number, TimeSlot>();
-      for (const s of evalRes.activeSlots) {
+      for (const s of effectiveSlots) {
         slotMap.set(Number(s.id), s);
       }
 
-      const items = await withGroupTx(groupId, async (client) => {
-        const res = await client.query<ScheduleRow>(
-          `SELECT id, slot_id, week_type, name, teacher, room, zoom_url, meet_url, teams_url, subgroup_id, is_holiday
+      const { allItems, exceptions } = await withGroupTx(groupId, async (client) => {
+        const itemsRes = await client.query<ScheduleRow>(
+          `SELECT id, slot_id, week_type, name, teacher, room, zoom_url, meet_url, teams_url, subgroup_id, is_holiday, day
            FROM schedule_items
-           WHERE day = $1 AND is_holiday = false`,
-          [evalRes.effectiveDay]
+           WHERE is_holiday = false`
         );
-        return res.rows;
+        const exRes = await client.query<ScheduleExceptionRecord>(
+          `SELECT id, kind, TO_CHAR(exception_date, 'YYYY-MM-DD') AS exception_date,
+                  target_schedule_item_id, TO_CHAR(new_date, 'YYYY-MM-DD') AS new_date,
+                  slot_id, name, teacher, zoom_url, meet_url, teams_url, classroom_url,
+                  notes, room, subgroup_id, reason
+           FROM schedule_exceptions
+           WHERE exception_date = $1::date OR new_date = $1::date`,
+          [evalRes.kyivDateStr]
+        );
+        return {
+          allItems: itemsRes.rows as Array<ScheduleRow & { day: DayOfWeek }>,
+          exceptions: exRes.rows,
+        };
       });
 
-      const activeItems = items.filter(
-        (it) => !parityEnabled || it.week_type === 'all' || it.week_type === evalRes.currentWeekType
+      const allItemsById = new Map<string, ScheduleItemRecord>();
+      for (const it of allItems) {
+        allItemsById.set(it.id, it);
+      }
+      const dayItems = evalRes.effectiveDay ? allItems.filter((it) => it.day === evalRes.effectiveDay) : [];
+
+      const activeItems = resolveActiveScheduleForDate(
+        dayItems,
+        allItemsById,
+        exceptions,
+        evalRes.kyivDateStr,
+        evalRes.currentWeekType,
+        parityEnabled
       );
       if (activeItems.length === 0) continue;
 
@@ -276,11 +309,20 @@ async function runNotificationTick(): Promise<void> {
           }
 
           const alreadySent = await withGroupTx(groupId, async (client) => {
+            if (item.exception_id) {
+              const existing = await client.query<{ id: string }>(
+                `SELECT id FROM telegram_notification_log
+                 WHERE user_id = $1 AND exception_id = $2 AND notify_date = $3::date AND lead_minutes = $4
+                 LIMIT 1`,
+                [member.user_id, item.exception_id, evalRes.kyivDateStr, lead]
+              );
+              return existing.rows.length > 0;
+            }
             const existing = await client.query<{ id: string }>(
               `SELECT id FROM telegram_notification_log
                WHERE user_id = $1 AND schedule_item_id = $2 AND notify_date = $3::date AND lead_minutes = $4
                LIMIT 1`,
-              [member.user_id, item.id, evalRes.kyivDateStr, lead]
+              [member.user_id, item.schedule_item_id, evalRes.kyivDateStr, lead]
             );
             return existing.rows.length > 0;
           });
@@ -298,6 +340,7 @@ async function runNotificationTick(): Promise<void> {
             `📚 <b>${escapeHtml(item.name)}</b>`,
             `🕒 ${escapeHtml(slot.label)} (${escapeHtml(slot.start)} – ${escapeHtml(slot.end)}) • ${escapeHtml(member.group_name)}`,
           ];
+          if (item.rescheduledFrom) lines.push(`📅 Перенесено з ${escapeHtml(item.rescheduledFrom)}`);
           if (item.teacher) lines.push(`👤 ${escapeHtml(item.teacher)}`);
           if (item.room) lines.push(`🏫 ${escapeHtml(item.room)}`);
           if (videoLinks.length > 0) lines.push(`🔗 ${videoLinks.join(' • ')}`);
@@ -306,12 +349,21 @@ async function runNotificationTick(): Promise<void> {
           const sendRes = await sendTelegramBotMessage(member.telegram_id, lines.join('\n'));
           if (sendRes.ok) {
             await withGroupTx(groupId, async (client) => {
-              await client.query(
-                `INSERT INTO telegram_notification_log (group_id, user_id, schedule_item_id, notify_date, lead_minutes)
-                 VALUES ($1, $2, $3, $4::date, $5)
-                 ON CONFLICT (user_id, schedule_item_id, notify_date, lead_minutes) DO NOTHING`,
-                [groupId, member.user_id, item.id, evalRes.kyivDateStr, lead]
-              );
+              if (item.exception_id) {
+                await client.query(
+                  `INSERT INTO telegram_notification_log (group_id, user_id, schedule_item_id, exception_id, notify_date, lead_minutes)
+                   VALUES ($1, $2, NULL, $3, $4::date, $5)
+                   ON CONFLICT (user_id, exception_id, notify_date, lead_minutes) WHERE exception_id IS NOT NULL DO NOTHING`,
+                  [groupId, member.user_id, item.exception_id, evalRes.kyivDateStr, lead]
+                );
+              } else {
+                await client.query(
+                  `INSERT INTO telegram_notification_log (group_id, user_id, schedule_item_id, notify_date, lead_minutes)
+                   VALUES ($1, $2, $3, $4::date, $5)
+                   ON CONFLICT (user_id, schedule_item_id, notify_date, lead_minutes) DO NOTHING`,
+                  [groupId, member.user_id, item.schedule_item_id, evalRes.kyivDateStr, lead]
+                );
+              }
             }).catch(() => {});
           }
         }

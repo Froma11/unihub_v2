@@ -90,6 +90,7 @@ export async function demoRoutes(app: FastifyInstance) {
           zoomUrl: 'https://zoom.us/',
         },
       ],
+      scheduleExceptions: [],
       notes: [
         {
           id: 'demo-note-1',

@@ -1,4 +1,13 @@
-import { SubjectItem, DayOfWeek, ActiveClassInfo, TimeSlot, SaturdayConfig, InstitutionType } from '../types';
+import {
+  SubjectItem,
+  DayOfWeek,
+  ActiveClassInfo,
+  TimeSlot,
+  SaturdayConfig,
+  InstitutionType,
+  ScheduleException,
+  ResolvedSubjectItem,
+} from '../types';
 import { UNIVERSITY_TIME_SLOTS } from './scheduleConstants';
 
 const DEFAULT_ANCHOR_MONDAY = new Date(2026, 8, 7, 0, 0, 0);
@@ -199,6 +208,191 @@ export function getDaySchedule(
     .sort((a, b) => a.slotId - b.slotId);
 }
 
+export function resolveDateSchedule(
+  schedule: SubjectItem[],
+  exceptions: ScheduleException[],
+  targetDate: Date,
+  activeWeek: 'num' | 'denom',
+  saturdayConfig?: SaturdayConfig,
+  isParityEnabled = true,
+  selectedSubgroupId?: string | null,
+  includeCancelled = true,
+  overrideWeekFilter?: 'current' | 'all' | 'num' | 'denom'
+): ResolvedSubjectItem[] {
+  const targetDateStr = formatLocalDate(targetDate);
+  const dayKey = getDayOfWeekKey(targetDate, saturdayConfig);
+  const saturdayMappedDay =
+    dayKey === 'sat' ? resolveEffectiveSaturdayDay(saturdayConfig, targetDate) : null;
+  const effectiveDay =
+    dayKey === 'weekend' ? null : dayKey === 'sat' ? saturdayMappedDay : dayKey;
+
+  const itemsById = new Map<string, SubjectItem>();
+  for (const s of schedule) {
+    itemsById.set(s.id, s);
+  }
+
+  const outgoingByTargetId = new Map<string, ScheduleException>();
+  for (const ex of exceptions) {
+    if (
+      ex.targetScheduleItemId &&
+      ex.date === targetDateStr &&
+      (ex.kind === 'cancel' || ex.kind === 'reschedule')
+    ) {
+      outgoingByTargetId.set(ex.targetScheduleItemId, ex);
+    }
+  }
+
+  const resolved: ResolvedSubjectItem[] = [];
+
+  if (effectiveDay) {
+    const baseItems = schedule.filter((item) => {
+      if (item.day !== effectiveDay) return false;
+      if (isParityEnabled) {
+        if (!overrideWeekFilter || overrideWeekFilter === 'current') {
+          if (item.weekType !== 'all' && item.weekType !== activeWeek) return false;
+        } else if (overrideWeekFilter === 'num') {
+          if (item.weekType !== 'all' && item.weekType !== 'num') return false;
+        } else if (overrideWeekFilter === 'denom') {
+          if (item.weekType !== 'all' && item.weekType !== 'denom') return false;
+        }
+      }
+      if (selectedSubgroupId && selectedSubgroupId !== 'all' && item.subgroupId && item.subgroupId !== selectedSubgroupId) {
+        return false;
+      }
+      return true;
+    });
+
+    for (const item of baseItems) {
+      if (item.isHoliday) {
+        resolved.push({ ...item, baseScheduleItemId: item.id });
+        continue;
+      }
+      const ex = outgoingByTargetId.get(item.id);
+      if (ex?.kind === 'cancel') {
+        if (includeCancelled) {
+          resolved.push({
+            ...item,
+            id: `cancelled-${ex.id}`,
+            baseScheduleItemId: item.id,
+            exceptionId: ex.id,
+            exceptionStatus: 'cancelled',
+            exceptionDate: targetDateStr,
+            exceptionReason: ex.reason,
+          });
+        }
+        continue;
+      }
+      if (ex?.kind === 'reschedule') {
+        const destDate = ex.newDate || ex.date;
+        const destSlot = ex.slotId ?? item.slotId;
+        if (destDate === targetDateStr && destSlot === item.slotId) {
+          resolved.push({
+            ...item,
+            id: `override-${ex.id}`,
+            baseScheduleItemId: item.id,
+            exceptionId: ex.id,
+            exceptionStatus: 'override',
+            exceptionDate: targetDateStr,
+            exceptionReason: ex.reason,
+            name: ex.name ?? item.name,
+            teacher: ex.teacher ?? item.teacher,
+            room: ex.room ?? item.room,
+            zoomUrl: ex.zoomUrl ?? item.zoomUrl,
+            meetUrl: ex.meetUrl ?? item.meetUrl,
+            teamsUrl: ex.teamsUrl ?? item.teamsUrl,
+            classroomUrl: ex.classroomUrl ?? item.classroomUrl,
+            notes: ex.notes ?? item.notes,
+            subgroupId: ex.subgroupId !== undefined ? ex.subgroupId : item.subgroupId,
+          });
+          continue;
+        }
+        // Moved to another slot on same date OR another date
+        if (includeCancelled) {
+          resolved.push({
+            ...item,
+            id: `moved-out-${ex.id}`,
+            baseScheduleItemId: item.id,
+            exceptionId: ex.id,
+            exceptionStatus: 'moved_out',
+            exceptionDate: targetDateStr,
+            movedToDate: destDate,
+            movedToSlotId: destSlot,
+            exceptionReason: ex.reason,
+          });
+        }
+        if (destDate === targetDateStr) {
+          resolved.push({
+            ...item,
+            id: `ex-${ex.id}`,
+            day: dayKey === 'sat' ? 'sat' : (effectiveDay as DayOfWeek),
+            slotId: destSlot,
+            baseScheduleItemId: item.id,
+            exceptionId: ex.id,
+            exceptionStatus: 'moved_in',
+            exceptionDate: targetDateStr,
+            movedFromDate: ex.date,
+            exceptionReason: ex.reason,
+            name: ex.name ?? item.name,
+            teacher: ex.teacher ?? item.teacher,
+            room: ex.room ?? item.room,
+            zoomUrl: ex.zoomUrl ?? item.zoomUrl,
+            meetUrl: ex.meetUrl ?? item.meetUrl,
+            teamsUrl: ex.teamsUrl ?? item.teamsUrl,
+            classroomUrl: ex.classroomUrl ?? item.classroomUrl,
+            notes: ex.notes ?? item.notes,
+            subgroupId: ex.subgroupId !== undefined ? ex.subgroupId : item.subgroupId,
+          });
+        }
+        continue;
+      }
+
+      resolved.push({ ...item, baseScheduleItemId: item.id });
+    }
+  }
+
+  // Incoming rescheduled pairs from other dates + one-off extras on targetDateStr
+  for (const ex of exceptions) {
+    const isIncomingReschedule =
+      ex.kind === 'reschedule' && (ex.newDate || ex.date) === targetDateStr && ex.date !== targetDateStr;
+    const isExtra = ex.kind === 'extra' && ex.date === targetDateStr;
+    if (!isIncomingReschedule && !isExtra) continue;
+
+    const base = ex.targetScheduleItemId ? itemsById.get(ex.targetScheduleItemId) : undefined;
+    const subgroupId = ex.subgroupId ?? base?.subgroupId;
+    if (selectedSubgroupId && selectedSubgroupId !== 'all' && subgroupId && subgroupId !== selectedSubgroupId) {
+      continue;
+    }
+
+    const name = ex.name ?? base?.name;
+    const slotId = ex.slotId ?? base?.slotId;
+    if (!name || !slotId) continue;
+
+    resolved.push({
+      id: `ex-${ex.id}`,
+      day: dayKey === 'weekend' ? 'sat' : dayKey,
+      slotId,
+      weekType: 'all',
+      name,
+      teacher: ex.teacher ?? base?.teacher ?? '',
+      zoomUrl: ex.zoomUrl ?? base?.zoomUrl,
+      meetUrl: ex.meetUrl ?? base?.meetUrl,
+      teamsUrl: ex.teamsUrl ?? base?.teamsUrl,
+      classroomUrl: ex.classroomUrl ?? base?.classroomUrl,
+      notes: ex.notes ?? base?.notes,
+      room: ex.room ?? base?.room,
+      subgroupId,
+      baseScheduleItemId: ex.targetScheduleItemId,
+      exceptionId: ex.id,
+      exceptionStatus: isExtra ? 'extra' : 'moved_in',
+      exceptionDate: targetDateStr,
+      movedFromDate: isIncomingReschedule ? ex.date : undefined,
+      exceptionReason: ex.reason,
+    });
+  }
+
+  return resolved.sort((a, b) => a.slotId - b.slotId);
+}
+
 export function getActiveClassInfo(
   schedule: SubjectItem[],
   currentDate: Date = new Date(),
@@ -206,49 +400,24 @@ export function getActiveClassInfo(
   timeSlots: TimeSlot[] = UNIVERSITY_TIME_SLOTS,
   saturdayConfig?: SaturdayConfig,
   isParityEnabled = true,
-  selectedSubgroupId?: string | null
+  selectedSubgroupId?: string | null,
+  exceptions: ScheduleException[] = []
 ): ActiveClassInfo {
-  const dayKey = getDayOfWeekKey(currentDate, saturdayConfig);
-  if (dayKey === 'weekend') {
-    return {
-      state: 'weekend',
-      remainingMinutes: 0,
-      remainingSeconds: 0,
-      elapsedMinutes: 0,
-      elapsedSeconds: 0,
-      totalDurationMinutes: 0,
-      progressPercent: 0,
-    };
-  }
-
-  const saturdayMappedDay =
-    dayKey === 'sat' ? resolveEffectiveSaturdayDay(saturdayConfig, currentDate) : null;
-
-  if (dayKey === 'sat' && !saturdayMappedDay) {
-    return {
-      state: 'weekend',
-      remainingMinutes: 0,
-      remainingSeconds: 0,
-      elapsedMinutes: 0,
-      elapsedSeconds: 0,
-      totalDurationMinutes: 0,
-      progressPercent: 0,
-    };
-  }
-
-  const todayClasses = getDaySchedule(
+  const allResolved = resolveDateSchedule(
     schedule,
-    dayKey,
+    exceptions,
+    currentDate,
     currentWeekType,
-    saturdayMappedDay,
+    saturdayConfig,
     isParityEnabled,
-    selectedSubgroupId
+    selectedSubgroupId,
+    false
   );
 
-  if (todayClasses.length === 1 && todayClasses[0].isHoliday) {
+  if (allResolved.length === 1 && allResolved[0].isHoliday) {
     return {
       state: 'weekend',
-      currentClass: todayClasses[0],
+      currentClass: allResolved[0],
       remainingMinutes: 0,
       remainingSeconds: 0,
       elapsedMinutes: 0,
@@ -258,8 +427,25 @@ export function getActiveClassInfo(
     };
   }
 
-  const activeStudyClasses = todayClasses.filter((c) => !c.isHoliday);
+  const activeStudyClasses = allResolved.filter(
+    (c) => !c.isHoliday && c.exceptionStatus !== 'cancelled' && c.exceptionStatus !== 'moved_out'
+  );
+  const dayKey = getDayOfWeekKey(currentDate, saturdayConfig);
+
   if (activeStudyClasses.length === 0) {
+    const saturdayMappedDay =
+      dayKey === 'sat' ? resolveEffectiveSaturdayDay(saturdayConfig, currentDate) : null;
+    if (dayKey === 'weekend' || (dayKey === 'sat' && !saturdayMappedDay)) {
+      return {
+        state: 'weekend',
+        remainingMinutes: 0,
+        remainingSeconds: 0,
+        elapsedMinutes: 0,
+        elapsedSeconds: 0,
+        totalDurationMinutes: 0,
+        progressPercent: 0,
+      };
+    }
     return {
       state: 'after_day',
       remainingMinutes: 0,

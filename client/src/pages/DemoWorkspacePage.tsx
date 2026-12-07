@@ -9,6 +9,7 @@ import {
   ImportantContact,
   ImportantNote,
   MarketplaceItem,
+  ScheduleException,
   SubjectItem,
   TeacherProfile,
 } from '../types';
@@ -17,6 +18,7 @@ import { WorkspaceActions, WorkspaceShell } from '../components/WorkspaceShell';
 interface DemoPayload {
   group: GroupSummary;
   schedule: SubjectItem[];
+  scheduleExceptions?: ScheduleException[];
   notes: ImportantNote[];
   contacts: ImportantContact[];
   teachers: TeacherProfile[];
@@ -29,6 +31,7 @@ export const DemoWorkspacePage: React.FC = () => {
   const navigate = useNavigate();
   const [group, setGroup] = useState<GroupSummary | null>(null);
   const [schedule, setSchedule] = useState<SubjectItem[]>([]);
+  const [scheduleExceptions, setScheduleExceptions] = useState<ScheduleException[]>([]);
   const [notes, setNotes] = useState<ImportantNote[]>([]);
   const [contacts, setContacts] = useState<ImportantContact[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
@@ -42,6 +45,7 @@ export const DemoWorkspacePage: React.FC = () => {
       .then((res) => {
         setGroup(res.group);
         setSchedule(res.schedule || []);
+        setScheduleExceptions(res.scheduleExceptions || []);
         setNotes(res.notes || []);
         setContacts(res.contacts || []);
         setTeachers(res.teachers || []);
@@ -109,6 +113,27 @@ export const DemoWorkspacePage: React.FC = () => {
     },
     onImportSchedule: async (items) => {
       setSchedule(items);
+    },
+    onSaveScheduleException: async (payload) => {
+      setScheduleExceptions((prev) => {
+        if (payload.targetScheduleItemId) {
+          const rest = prev.filter(
+            (ex) =>
+              !(
+                ex.targetScheduleItemId === payload.targetScheduleItemId &&
+                ex.date === payload.date
+              )
+          );
+          return [...rest, { ...payload, id: `demo-ex-${Date.now()}` }];
+        }
+        if (payload.id) {
+          return prev.map((ex) => (ex.id === payload.id ? { ...payload, id: payload.id } : ex));
+        }
+        return [...prev, { ...payload, id: `demo-ex-${Date.now()}` }];
+      });
+    },
+    onDeleteScheduleException: async (exceptionId) => {
+      setScheduleExceptions((prev) => prev.filter((ex) => ex.id !== exceptionId));
     },
     onAddNote: async (note) => {
       setNotes((prev) => [
@@ -257,6 +282,7 @@ export const DemoWorkspacePage: React.FC = () => {
       allGroups={[group]}
       members={members}
       schedule={schedule}
+      scheduleExceptions={scheduleExceptions}
       notes={notes}
       contacts={contacts}
       teachers={teachers}

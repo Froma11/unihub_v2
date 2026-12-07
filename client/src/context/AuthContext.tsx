@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
-import { AuthProviders, AuthUser, GroupSummary, TelegramNotificationPrefs } from '../types';
+import { AuthProviders, AuthUser, GroupSummary, TelegramNotificationPrefs, UserSessionInfo } from '../types';
 import { apiRequest } from '../api/client';
 import {
   extractTelegramHashResult,
@@ -20,6 +20,16 @@ interface AuthContextValue {
   linkTelegramWidget: (payload: Record<string, unknown>) => Promise<void>;
   openTelegramMiniAppLink: () => Promise<string>;
   unlinkTelegram: () => Promise<void>;
+  unlinkGoogle: () => Promise<void>;
+  updateCredentials: (payload: {
+    email?: string;
+    currentPassword?: string;
+    newPassword?: string;
+  }) => Promise<void>;
+  listSessions: () => Promise<UserSessionInfo[]>;
+  revokeSession: (sessionId: string) => Promise<{ revokedCurrent: boolean }>;
+  revokeAllSessions: (includeCurrent?: boolean) => Promise<{ signedOutCurrent: boolean }>;
+  deleteAccount: (confirmText: string) => Promise<void>;
   sendTestTelegramNotification: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (updates: {
@@ -206,6 +216,61 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     await refreshMe();
   }, [refreshMe]);
 
+  const unlinkGoogle = useCallback(async () => {
+    await apiRequest('/api/auth/google/unlink', {
+      method: 'POST',
+    });
+    await refreshMe();
+  }, [refreshMe]);
+
+  const updateCredentials = useCallback(
+    async (payload: { email?: string; currentPassword?: string; newPassword?: string }) => {
+      const res = await apiRequest<{ user: AuthUser }>('/api/auth/credentials', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      setUser(res.user);
+    },
+    []
+  );
+
+  const listSessions = useCallback(async () => {
+    const res = await apiRequest<{ sessions: UserSessionInfo[] }>('/api/auth/sessions');
+    return res.sessions || [];
+  }, []);
+
+  const revokeSession = useCallback(async (sessionId: string) => {
+    const res = await apiRequest<{ revokedCurrent: boolean }>(`/api/auth/sessions/${encodeURIComponent(sessionId)}`, {
+      method: 'DELETE',
+    });
+    if (res.revokedCurrent) {
+      setUser(null);
+      setGroups([]);
+    }
+    return res;
+  }, []);
+
+  const revokeAllSessions = useCallback(async (includeCurrent = true) => {
+    const res = await apiRequest<{ signedOutCurrent: boolean }>('/api/auth/sessions/revoke-all', {
+      method: 'POST',
+      body: JSON.stringify({ includeCurrent }),
+    });
+    if (res.signedOutCurrent) {
+      setUser(null);
+      setGroups([]);
+    }
+    return res;
+  }, []);
+
+  const deleteAccount = useCallback(async (confirmText: string) => {
+    await apiRequest('/api/auth/me', {
+      method: 'DELETE',
+      body: JSON.stringify({ confirmText }),
+    });
+    setUser(null);
+    setGroups([]);
+  }, []);
+
   const sendTestTelegramNotification = useCallback(async () => {
     await apiRequest('/api/auth/telegram/test', {
       method: 'POST',
@@ -340,6 +405,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         linkTelegramWidget,
         openTelegramMiniAppLink,
         unlinkTelegram,
+        unlinkGoogle,
+        updateCredentials,
+        listSessions,
+        revokeSession,
+        revokeAllSessions,
+        deleteAccount,
         sendTestTelegramNotification,
         logout,
         updateProfile,

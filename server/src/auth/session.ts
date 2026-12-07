@@ -14,6 +14,7 @@ export interface TelegramNotificationPrefs {
 export interface AuthenticatedUser {
   id: string;
   email: string | null;
+  hasPassword: boolean;
   nickname: string;
   avatarUrl: string | null;
   avatarFrame: string;
@@ -23,6 +24,36 @@ export interface AuthenticatedUser {
   telegramNotifications: TelegramNotificationPrefs;
   stats: Record<string, unknown>;
   createdAt: string;
+}
+
+export function extractRequestSessionTokenHash(req: FastifyRequest): string | null {
+  const rawToken = req.cookies?.[SESSION_COOKIE_NAME];
+  if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 20) {
+    return null;
+  }
+  return sha256Hex(rawToken);
+}
+
+export function parseUserAgentLabel(ua?: string | null): string {
+  const raw = (ua || '').trim();
+  if (!raw) return 'Невідомий пристрій';
+
+  let browser = 'Браузер';
+  if (/Telegram/i.test(raw)) browser = 'Telegram WebApp';
+  else if (/Edg\//i.test(raw)) browser = 'Edge';
+  else if (/OPR\/|Opera/i.test(raw)) browser = 'Opera';
+  else if (/Firefox\//i.test(raw)) browser = 'Firefox';
+  else if (/Chrome\//i.test(raw) && !/Chromium/i.test(raw)) browser = 'Chrome';
+  else if (/Safari\//i.test(raw) && !/Chrome\//i.test(raw)) browser = 'Safari';
+
+  let os = '';
+  if (/iPhone|iPad|iPod/i.test(raw)) os = /iPad/i.test(raw) ? 'iPadOS' : 'iOS';
+  else if (/Android/i.test(raw)) os = 'Android';
+  else if (/Windows/i.test(raw)) os = 'Windows';
+  else if (/Macintosh|Mac OS X/i.test(raw)) os = 'macOS';
+  else if (/Linux/i.test(raw)) os = 'Linux';
+
+  return os ? `${browser} • ${os}` : browser;
 }
 
 export function normalizeTelegramNotificationPrefs(raw: unknown): TelegramNotificationPrefs {
@@ -35,14 +66,21 @@ export function normalizeTelegramNotificationPrefs(raw: unknown): TelegramNotifi
   };
 }
 
-export async function createUserSession(userId: string, reply: FastifyReply): Promise<string> {
+export async function createUserSession(
+  userId: string,
+  reply: FastifyReply,
+  req?: FastifyRequest
+): Promise<string> {
   const rawToken = generateToken(32);
   const tokenHash = sha256Hex(rawToken);
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86400 * 1000);
+  const userAgent =
+    typeof req?.headers?.['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 512) : null;
+  const ipAddress = req?.ip ? String(req.ip).slice(0, 64) : null;
 
   await query(
-    `INSERT INTO sessions (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
-    [userId, tokenHash, expiresAt.toISOString()]
+    `INSERT INTO sessions (user_id, token_hash, expires_at, user_agent, ip_address) VALUES ($1, $2, $3, $4, $5)`,
+    [userId, tokenHash, expiresAt.toISOString(), userAgent, ipAddress]
   );
 
   reply.setCookie(SESSION_COOKIE_NAME, rawToken, {
@@ -70,15 +108,15 @@ export async function destroyUserSession(req: FastifyRequest, reply: FastifyRepl
 }
 
 export async function resolveSessionUser(req: FastifyRequest): Promise<AuthenticatedUser | null> {
-  const rawToken = req.cookies?.[SESSION_COOKIE_NAME];
-  if (!rawToken || typeof rawToken !== 'string' || rawToken.length < 20) {
+  const tokenHash = extractRequestSessionTokenHash(req);
+  if (!tokenHash) {
     return null;
   }
 
-  const tokenHash = sha256Hex(rawToken);
   const res = await query<{
     id: string;
     email: string | null;
+    has_password: boolean;
     nickname: string;
     avatar_url: string | null;
     avatar_frame: string;
@@ -90,7 +128,8 @@ export async function resolveSessionUser(req: FastifyRequest): Promise<Authentic
     created_at: Date;
     session_id: string;
   }>(
-    `SELECT u.id, u.email, u.nickname, u.avatar_url, u.avatar_frame, u.google_sub,
+    `SELECT u.id, u.email, (u.password_hash IS NOT NULL) AS has_password,
+            u.nickname, u.avatar_url, u.avatar_frame, u.google_sub,
             u.telegram_id, u.telegram_username, u.telegram_notifications, u.stats, u.created_at, s.id AS session_id
      FROM sessions s
      JOIN users u ON u.id = s.user_id
@@ -101,12 +140,24 @@ export async function resolveSessionUser(req: FastifyRequest): Promise<Authentic
   const row = res.rows[0];
   if (!row) return null;
 
-  // Non-blocking touch of last_seen_at
-  query(`UPDATE sessions SET last_seen_at = now() WHERE id = $1`, [row.session_id]).catch(() => {});
+  const userAgent =
+    typeof req.headers?.['user-agent'] === 'string' ? req.headers['user-agent'].slice(0, 512) : '';
+  const ipAddress = req.ip ? String(req.ip).slice(0, 64) : '';
+
+  // Non-blocking touch of last_seen_at & device metadata
+  query(
+    `UPDATE sessions
+     SET last_seen_at = now(),
+         user_agent = COALESCE(NULLIF($2, ''), user_agent),
+         ip_address = COALESCE(NULLIF($3, ''), ip_address)
+     WHERE id = $1`,
+    [row.session_id, userAgent, ipAddress]
+  ).catch(() => {});
 
   return {
     id: row.id,
     email: row.email,
+    hasPassword: Boolean(row.has_password),
     nickname: row.nickname,
     avatarUrl: row.avatar_url,
     avatarFrame: row.avatar_frame || 'none',

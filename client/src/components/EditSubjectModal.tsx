@@ -9,7 +9,8 @@ import {
   RefreshCw,
   Check,
   Copy,
-  Plus
+  Plus,
+  CalendarClock
 } from 'lucide-react';
 import { SubjectItem, WeekType, DayOfWeek, TimeSlot, DayTimeSlots, GroupSubgroup } from '../types';
 import { TIME_SLOTS, DAYS } from '../utils/scheduleConstants';
@@ -26,6 +27,7 @@ interface EditSubjectModalProps {
   onSave: (updated: SubjectItem, syncAllOccurrences?: boolean) => void;
   onDelete: (id: string) => void;
   onDuplicate?: (subject: SubjectItem, targetDay: DayOfWeek, targetSlotId: number, targetWeekType?: WeekType) => void;
+  onOpenException?: (subject: SubjectItem) => void;
   allSchedule?: SubjectItem[];
   timeSlots?: TimeSlot[];
   dayTimeSlots?: DayTimeSlots;
@@ -42,6 +44,7 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
   onSave,
   onDelete,
   onDuplicate,
+  onOpenException,
   allSchedule = [],
   timeSlots,
   dayTimeSlots,
@@ -245,7 +248,23 @@ export const EditSubjectModal: React.FC<EditSubjectModalProps> = ({
 
         {/* Form Content */}
         <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
-          
+          {onOpenException && (
+            <button
+              type="button"
+              onClick={() => {
+                onClose();
+                onOpenException(subject || formData);
+              }}
+              className="w-full py-2.5 px-3.5 rounded-2xl border border-amber-300/80 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-900/40 text-amber-800 dark:text-amber-200 text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer"
+            >
+              <span className="flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Скасувати або перенести лише на 1 конкретну дату</span>
+              </span>
+              <span className="text-[10px] opacity-80 shrink-0">Не змінює сітку →</span>
+            </button>
+          )}
+
           {/* Day & Slot Selection (Allows moving this pair to another day or slot) */}
           <div className="grid grid-cols-2 gap-3 p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
             <div>

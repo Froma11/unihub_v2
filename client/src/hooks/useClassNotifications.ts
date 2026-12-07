@@ -7,9 +7,10 @@ import {
   TimeSlot,
   SaturdayConfig,
   SubjectItem,
+  ScheduleException,
 } from '../types';
 import { UNIVERSITY_TIME_SLOTS } from '../utils/scheduleConstants';
-import { getDayOfWeekKey, getDaySchedule } from '../utils/scheduleUtils';
+import { formatLocalDate, resolveDateSchedule } from '../utils/scheduleUtils';
 
 const STORAGE_KEY = 'unihub_v2_notification_settings';
 
@@ -61,10 +62,11 @@ export function useClassNotifications(
   currentWeekType: 'num' | 'denom',
   timeSlots: TimeSlot[] = UNIVERSITY_TIME_SLOTS,
   saturdayConfig?: SaturdayConfig,
-  saturdayMappedDay?: DayOfWeek | null,
+  _saturdayMappedDay?: DayOfWeek | null,
   isParityEnabled = true,
   selectedSubgroupId?: string | null,
-  academicMode: AcademicPeriodMode = 'study'
+  academicMode: AcademicPeriodMode = 'study',
+  exceptions: ScheduleException[] = []
 ) {
   const [settings, setSettings] = useState<NotificationSettings>(() => {
     try {
@@ -176,19 +178,19 @@ export function useClassNotifications(
 
   useEffect(() => {
     if (!settings.enabled || academicMode === 'vacation') return;
-    const dayKey = getDayOfWeekKey(effectiveDate, saturdayConfig);
-    if (dayKey === 'weekend') return;
 
     const currentMinutes = effectiveDate.getHours() * 60 + effectiveDate.getMinutes();
-    const dateStr = `${effectiveDate.getFullYear()}-${String(effectiveDate.getMonth() + 1).padStart(2, '0')}-${String(effectiveDate.getDate()).padStart(2, '0')}`;
+    const dateStr = formatLocalDate(effectiveDate);
 
-    const todayClasses = getDaySchedule(
+    const todayClasses = resolveDateSchedule(
       schedule,
-      dayKey,
+      exceptions,
+      effectiveDate,
       currentWeekType,
-      saturdayMappedDay,
+      saturdayConfig,
       isParityEnabled,
-      selectedSubgroupId
+      selectedSubgroupId,
+      false
     ).filter((item) => !item.isHoliday);
 
     const slotsMap = new Map<number, SubjectItem[]>();
@@ -214,7 +216,7 @@ export function useClassNotifications(
         }
       }
     });
-  }, [effectiveDate, schedule, currentWeekType, timeSlots, settings, triggerNotification, saturdayConfig, saturdayMappedDay, isParityEnabled, selectedSubgroupId, academicMode]);
+  }, [effectiveDate, schedule, exceptions, currentWeekType, timeSlots, settings, triggerNotification, saturdayConfig, isParityEnabled, selectedSubgroupId, academicMode]);
 
   const updateSettings = (updates: Partial<NotificationSettings>) => {
     setSettings((prev) => ({ ...prev, ...updates }));

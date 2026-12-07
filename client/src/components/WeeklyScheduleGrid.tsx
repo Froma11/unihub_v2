@@ -7,23 +7,54 @@ import {
   Check, 
   Globe,
   Lock,
-  LayoutGrid
+  LayoutGrid,
+  ChevronLeft,
+  ChevronRight,
+  CalendarPlus
 } from 'lucide-react';
-import { SubjectItem, DayOfWeek, TimeSlot, SaturdayConfig, DayTimeSlots, WeekType, InstitutionType, GroupSubgroup } from '../types';
+import {
+  SubjectItem,
+  DayOfWeek,
+  TimeSlot,
+  SaturdayConfig,
+  DayTimeSlots,
+  WeekType,
+  InstitutionType,
+  GroupSubgroup,
+  ScheduleException,
+  ResolvedSubjectItem,
+} from '../types';
 import { TIME_SLOTS, DAYS } from '../utils/scheduleConstants';
 import { SubjectCard } from './SubjectCard';
-import { getDayOfWeekKey, getMappedDayUkrainianLabel, getWeekTypeLabel, getWeekTypeShortLabel } from '../utils/scheduleUtils';
+import {
+  calculateCurrentWeekType,
+  formatDayMonth,
+  formatLocalDate,
+  getDayOfWeekKey,
+  getMappedDayUkrainianLabel,
+  getMonday,
+  getWeekTypeLabel,
+  getWeekTypeShortLabel,
+  resolveDateSchedule,
+  resolveEffectiveSaturdayDay,
+} from '../utils/scheduleUtils';
 import { getTimeSlotsForDay } from '../utils/timeSlotUtils';
 import { UseTimezoneReturn } from '../hooks/useTimezone';
 import { haptics } from '../utils/haptics';
 
 interface WeeklyScheduleGridProps {
   schedule: SubjectItem[];
+  scheduleExceptions?: ScheduleException[];
   effectiveDate: Date;
   currentWeekType: 'num' | 'denom';
+  anchorMonday?: string | null;
+  anchorWeekType?: 'num' | 'denom';
   filterWeek: 'current' | 'all' | 'num' | 'denom';
   setFilterWeek: (filter: 'current' | 'all' | 'num' | 'denom') => void;
-  onEdit: (item: SubjectItem) => void;
+  onEdit: (item: ResolvedSubjectItem, dateStr?: string) => void;
+  onManageException?: (item: ResolvedSubjectItem, dateStr: string) => void;
+  onRemoveException?: (exceptionId: string) => void;
+  onAddExtraClass?: (dateStr: string, slotId?: number) => void;
   onAddSlot: (day: DayOfWeek, slotId: number, weekType?: WeekType, electiveId?: string) => void;
   onClearDay?: (day: DayOfWeek) => void;
   currentActivePairId?: string;
@@ -48,11 +79,17 @@ interface WeeklyScheduleGridProps {
 
 export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
   schedule,
+  scheduleExceptions = [],
   effectiveDate,
   currentWeekType,
+  anchorMonday,
+  anchorWeekType = 'num',
   filterWeek,
   setFilterWeek,
   onEdit,
+  onManageException,
+  onRemoveException,
+  onAddExtraClass,
   onAddSlot,
   onClearDay,
   currentActivePairId,
@@ -77,6 +114,19 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
   const slots = timeSlots || TIME_SLOTS;
   const currentDayKey = getDayOfWeekKey(effectiveDate, saturdayConfig);
   const [showAllWednesdayElectives, setShowAllWednesdayElectives] = useState(false);
+  const [weekOffset, setWeekOffset] = useState(0);
+
+  const todayDateStr = formatLocalDate(effectiveDate);
+  const viewedWeekMonday = React.useMemo(() => {
+    const mon = getMonday(effectiveDate);
+    return new Date(mon.getTime() + weekOffset * 7 * 86400 * 1000);
+  }, [effectiveDate, weekOffset]);
+
+  const viewedWeekType = isParityEnabled
+    ? weekOffset === 0
+      ? currentWeekType
+      : calculateCurrentWeekType(viewedWeekMonday, anchorMonday, anchorWeekType)
+    : 'num';
 
   const activeDays = React.useMemo(() => {
     if (saturdayConfig?.enabled) {
@@ -85,22 +135,69 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
     return DAYS.filter(d => d.id !== 'sat');
   }, [saturdayConfig?.enabled]);
 
+  const dayOffsetIndex: Record<DayOfWeek, number> = {
+    mon: 0,
+    tue: 1,
+    wed: 2,
+    thu: 3,
+    fri: 4,
+    sat: 5,
+  };
+
+  const dayMetaByDay = React.useMemo(() => {
+    const map = {} as Record<DayOfWeek, {
+      date: Date;
+      dateStr: string;
+      shortDate: string;
+      isToday: boolean;
+      mappedSatDay: DayOfWeek | null;
+      targetDay: DayOfWeek;
+    }>;
+    for (const d of DAYS) {
+      const colDate = new Date(viewedWeekMonday.getTime() + dayOffsetIndex[d.id] * 86400 * 1000);
+      const dateStr = formatLocalDate(colDate);
+      const mappedSatDay =
+        d.id === 'sat'
+          ? (weekOffset === 0 && saturdayMappedDay !== undefined
+              ? saturdayMappedDay
+              : resolveEffectiveSaturdayDay(saturdayConfig, colDate))
+          : null;
+      const targetDay =
+        d.id === 'sat' && saturdayConfig?.mode === 'duplicate'
+          ? mappedSatDay || 'wed'
+          : d.id;
+      map[d.id] = {
+        date: colDate,
+        dateStr,
+        shortDate: formatDayMonth(colDate),
+        isToday: dateStr === todayDateStr,
+        mappedSatDay,
+        targetDay,
+      };
+    }
+    return map;
+  }, [viewedWeekMonday, todayDateStr, weekOffset, saturdayMappedDay, saturdayConfig]);
+
+  const viewedWeekRangeLabel = React.useMemo(() => {
+    const lastDay = activeDays[activeDays.length - 1]?.id || 'fri';
+    const startStr = dayMetaByDay.mon.shortDate;
+    const endStr = dayMetaByDay[lastDay].shortDate;
+    return `${startStr} – ${endStr}`;
+  }, [activeDays, dayMetaByDay]);
+
   const allRowSlots = React.useMemo(() => {
     const map = new Map<number, TimeSlot>();
     for (const s of slots) map.set(s.id, s);
     if (dayTimeSlots) {
       for (const day of activeDays) {
-        const targetDay =
-          day.id === 'sat' && saturdayConfig?.mode === 'duplicate'
-            ? saturdayMappedDay || 'wed'
-            : day.id;
+        const targetDay = dayMetaByDay[day.id]?.targetDay || day.id;
         for (const ds of dayTimeSlots[targetDay] || []) {
           if (!map.has(ds.id)) map.set(ds.id, ds);
         }
       }
     }
     return Array.from(map.values()).sort((a, b) => a.startMinutes - b.startMinutes);
-  }, [slots, dayTimeSlots, activeDays, saturdayConfig?.mode, saturdayMappedDay]);
+  }, [slots, dayTimeSlots, activeDays, dayMetaByDay]);
 
   const defaultSubgroupArg = selectedElectiveId && selectedElectiveId !== 'all' ? selectedElectiveId : undefined;
 
@@ -109,44 +206,58 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
   });
   const [mobileViewMode, setMobileViewMode] = useState<'day' | 'grid'>('day');
 
-  // Filter schedule based on week filter, elective filter, and search query
-  const filteredSchedule = React.useMemo(() => {
-    return schedule.filter((item) => {
-      if (!showAllWednesdayElectives && selectedElectiveId && selectedElectiveId !== 'all') {
-        if (item.subgroupId && item.subgroupId !== selectedElectiveId) {
-          return false;
-        }
-      }
+  // Resolve schedule per day in viewed week (respecting single-date exceptions, week filter, subgroup, search)
+  const resolvedByDay = React.useMemo(() => {
+    const map = {} as Record<DayOfWeek, ResolvedSubjectItem[]>;
+    const effectiveSubgroup =
+      showAllWednesdayElectives || !selectedElectiveId || selectedElectiveId === 'all'
+        ? null
+        : selectedElectiveId;
+    const q = searchQuery.trim().toLowerCase();
 
-      // Week filter (only applied if parity is enabled)
-      if (isParityEnabled) {
-        if (filterWeek === 'current') {
-          if (item.weekType !== 'all' && item.weekType !== currentWeekType) {
-            return false;
-          }
-        } else if (filterWeek === 'num') {
-          if (item.weekType !== 'all' && item.weekType !== 'num') {
-            return false;
-          }
-        } else if (filterWeek === 'denom') {
-          if (item.weekType !== 'all' && item.weekType !== 'denom') {
-            return false;
-          }
-        }
-      }
+    for (const day of activeDays) {
+      const info = dayMetaByDay[day.id];
+      const items = resolveDateSchedule(
+        schedule,
+        scheduleExceptions,
+        info.date,
+        viewedWeekType,
+        saturdayConfig,
+        isParityEnabled,
+        effectiveSubgroup,
+        true,
+        filterWeek
+      ).filter((item) => {
+        if (!q) return true;
+        return (
+          item.name.toLowerCase().includes(q) ||
+          (item.teacher || '').toLowerCase().includes(q) ||
+          (item.notes || '').toLowerCase().includes(q)
+        );
+      });
+      map[day.id] = items;
+    }
+    return map;
+  }, [
+    schedule,
+    scheduleExceptions,
+    activeDays,
+    dayMetaByDay,
+    viewedWeekType,
+    saturdayConfig,
+    isParityEnabled,
+    selectedElectiveId,
+    showAllWednesdayElectives,
+    filterWeek,
+    searchQuery,
+  ]);
 
-      // Search filter
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const matchName = item.name.toLowerCase().includes(q);
-        const matchTeacher = item.teacher.toLowerCase().includes(q);
-        const matchNotes = item.notes?.toLowerCase().includes(q);
-        return matchName || matchTeacher || matchNotes;
-      }
-
-      return true;
-    });
-  }, [schedule, filterWeek, currentWeekType, searchQuery, isParityEnabled, showAllWednesdayElectives, selectedElectiveId]);
+  const weekExceptionsCount = React.useMemo(() => {
+    const weekDates = new Set(activeDays.map((d) => dayMetaByDay[d.id].dateStr));
+    return scheduleExceptions.filter(
+      (ex) => weekDates.has(ex.date) || (ex.newDate ? weekDates.has(ex.newDate) : false)
+    ).length;
+  }, [scheduleExceptions, activeDays, dayMetaByDay]);
 
   return (
     <div className="space-y-3 sm:space-y-4 md:space-y-6">
@@ -240,63 +351,127 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
           </div>
         </div>
 
-        {/* Week Filter Tabs - only shown if parity is enabled */}
-        {isParityEnabled && (
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl sm:rounded-2xl text-xs font-semibold overflow-x-auto no-scrollbar">
-            <button
-              onClick={() => {
-                haptics.selection();
-                setFilterWeek('current');
-              }}
-              className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
-                filterWeek === 'current'
-                  ? 'bg-brand-green text-white shadow-sm font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Поточний ({getWeekTypeShortLabel(currentWeekType, institutionType)})
-            </button>
-            <button
-              onClick={() => {
-                haptics.selection();
-                setFilterWeek('all');
-              }}
-              className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
-                filterWeek === 'all'
-                  ? 'bg-brand-green text-white shadow-sm font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              Всі пари
-            </button>
-            <button
-              onClick={() => {
-                haptics.selection();
-                setFilterWeek('num');
-              }}
-              className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
-                filterWeek === 'num'
-                  ? 'bg-brand-green text-white shadow-sm font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {getWeekTypeLabel('num', institutionType)}
-            </button>
-            <button
-              onClick={() => {
-                haptics.selection();
-                setFilterWeek('denom');
-              }}
-              className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
-                filterWeek === 'denom'
-                  ? 'bg-brand-green text-white shadow-sm font-bold'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {getWeekTypeLabel('denom', institutionType)}
-            </button>
+        {/* Week Navigation + Parity Filter Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <div className="inline-flex items-center rounded-xl sm:rounded-2xl bg-slate-100 dark:bg-slate-800 p-1 border border-slate-200/70 dark:border-slate-700/70">
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.selection();
+                  setWeekOffset((w) => w - 1);
+                }}
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                title="Попередній тиждень"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <span className="px-2.5 text-xs font-bold text-slate-800 dark:text-slate-100 tabular-nums whitespace-nowrap">
+                {viewedWeekRangeLabel}
+                {weekOffset === 0 ? ' • Поточний' : weekOffset > 0 ? ` • +${weekOffset} тиж.` : ` • ${weekOffset} тиж.`}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.selection();
+                  setWeekOffset((w) => w + 1);
+                }}
+                className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                title="Наступний тиждень"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            {weekOffset !== 0 && (
+              <button
+                type="button"
+                onClick={() => setWeekOffset(0)}
+                className="px-2.5 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-brand-green dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-bold cursor-pointer hover:bg-emerald-100 transition-colors"
+              >
+                Поточний тиждень
+              </button>
+            )}
+
+            {weekExceptionsCount > 0 && (
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/70 text-[11px] font-bold">
+                Змін на тижні: {weekExceptionsCount}
+              </span>
+            )}
+
+            {canEditSchedule && isEditMode && onAddExtraClass && (
+              <button
+                type="button"
+                onClick={() => {
+                  const defaultColDate = dayMetaByDay[selectedMobileDay]?.dateStr || todayDateStr;
+                  onAddExtraClass(defaultColDate, 1);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                title="Додати разову пару на конкретну дату без зміни постійного розкладу"
+              >
+                <CalendarPlus className="w-3.5 h-3.5" />
+                <span>+ Разова пара</span>
+              </button>
+            )}
           </div>
-        )}
+
+          {isParityEnabled && (
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl sm:rounded-2xl text-xs font-semibold overflow-x-auto no-scrollbar">
+              <button
+                onClick={() => {
+                  haptics.selection();
+                  setFilterWeek('current');
+                }}
+                className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                  filterWeek === 'current'
+                    ? 'bg-brand-green text-white shadow-sm font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Тиждень ({getWeekTypeShortLabel(viewedWeekType, institutionType)})
+              </button>
+              <button
+                onClick={() => {
+                  haptics.selection();
+                  setFilterWeek('all');
+                }}
+                className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                  filterWeek === 'all'
+                    ? 'bg-brand-green text-white shadow-sm font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Всі пари
+              </button>
+              <button
+                onClick={() => {
+                  haptics.selection();
+                  setFilterWeek('num');
+                }}
+                className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                  filterWeek === 'num'
+                    ? 'bg-brand-green text-white shadow-sm font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {getWeekTypeLabel('num', institutionType)}
+              </button>
+              <button
+                onClick={() => {
+                  haptics.selection();
+                  setFilterWeek('denom');
+                }}
+                className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                  filterWeek === 'denom'
+                    ? 'bg-brand-green text-white shadow-sm font-bold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {getWeekTypeLabel('denom', institutionType)}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Mobile-only Day Selector */}
@@ -304,8 +479,9 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
         <div className="flex items-center gap-1.5">
           <div className={`grid ${activeDays.length === 6 ? 'grid-cols-6' : 'grid-cols-5'} gap-1.5 select-none flex-1`}>
             {activeDays.map((day) => {
+              const info = dayMetaByDay[day.id];
               const isSelected = selectedMobileDay === day.id && mobileViewMode === 'day';
-              const isToday = currentDayKey === day.id;
+              const isToday = info.isToday;
 
               return (
                 <button
@@ -324,14 +500,8 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                   }`}
                 >
                   <span className="text-xs font-black">{day.shortName}</span>
-                  <span className="text-[8px] opacity-75 truncate max-w-full">
-                    {isToday
-                      ? 'Сьогодні'
-                      : day.id === 'sat'
-                      ? saturdayConfig?.mode === 'duplicate'
-                        ? (saturdayMappedDay === 'tue' ? 'за Вт' : saturdayMappedDay === 'wed' ? 'за Ср' : saturdayMappedDay === 'thu' ? 'за Чт' : saturdayMappedDay === 'fri' ? 'за Пт' : 'за Пн')
-                        : 'Власний'
-                      : day.name.slice(0, 3)}
+                  <span className="text-[8px] opacity-80 truncate max-w-full tabular-nums">
+                    {isToday ? 'Сьогодні' : info.shortDate}
                   </span>
                 </button>
               );
@@ -462,15 +632,15 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
         })()}
 
         {(() => {
-          const targetDay =
-            selectedMobileDay === 'sat' && saturdayConfig?.mode === 'duplicate'
-              ? saturdayMappedDay || 'wed'
-              : selectedMobileDay;
+          const dayInfo = dayMetaByDay[selectedMobileDay];
+          const targetDay = dayInfo.targetDay;
           const daySlots = getTimeSlotsForDay(targetDay, slots, dayTimeSlots);
+          const dayResolved = resolvedByDay[selectedMobileDay] || [];
 
           return daySlots.map((slot) => {
-            const slotItems = filteredSchedule.filter(
-              item => item.day === targetDay && item.slotId === slot.id
+            const slotItems = dayResolved.filter((item) => item.slotId === slot.id);
+            const activeSlotItems = slotItems.filter(
+              (item) => item.exceptionStatus !== 'cancelled' && item.exceptionStatus !== 'moved_out'
             );
 
           return (
@@ -504,22 +674,28 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                       key={item.id}
                       item={item}
                       slot={slot}
-                      isCurrent={currentDayKey === selectedMobileDay && currentActivePairId === item.id}
-                      onEdit={(item) => canEditSchedule && onEdit(item)}
+                      isCurrent={dayInfo.isToday && currentActivePairId === item.id}
+                      onEdit={(it) => canEditSchedule && onEdit(it, dayInfo.dateStr)}
+                      onManageException={
+                        canEditSchedule && onManageException
+                          ? (it) => onManageException(it, dayInfo.dateStr)
+                          : undefined
+                      }
+                      onRemoveException={canEditSchedule ? onRemoveException : undefined}
                       isEditMode={canEditSchedule && isEditMode}
                     />
                   ))}
-                  {canEditSchedule && isEditMode && isParityEnabled && slotItems.length === 1 && slotItems[0].weekType !== 'all' && (
+                  {canEditSchedule && isEditMode && isParityEnabled && activeSlotItems.length === 1 && !activeSlotItems[0].exceptionStatus && activeSlotItems[0].weekType !== 'all' && (
                     <button
                       type="button"
                       onClick={() => {
-                        const oppositeWeek: WeekType = slotItems[0].weekType === 'num' ? 'denom' : 'num';
+                        const oppositeWeek: WeekType = activeSlotItems[0].weekType === 'num' ? 'denom' : 'num';
                         onAddSlot(targetDay, slot.id, oppositeWeek, defaultSubgroupArg);
                       }}
                       className="w-full py-2 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-green hover:bg-emerald-50/20 text-slate-500 hover:text-brand-green dark:hover:text-emerald-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all mt-1 cursor-pointer"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Додати пару ({getWeekTypeLabel(slotItems[0].weekType === 'num' ? 'denom' : 'num', institutionType)})</span>
+                      <span>Додати пару ({getWeekTypeLabel(activeSlotItems[0].weekType === 'num' ? 'denom' : 'num', institutionType)})</span>
                     </button>
                   )}
                   {canEditSchedule && isEditMode && subgroups.length > 0 && (
@@ -537,15 +713,28 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                   )}
                 </div>
               ) : (canEditSchedule && isEditMode) ? (
-                <div
-                  onClick={() => {
-                    const preselectedWeek: WeekType = filterWeek === 'num' ? 'num' : filterWeek === 'denom' ? 'denom' : 'all';
-                    onAddSlot(targetDay, slot.id, preselectedWeek, defaultSubgroupArg);
-                  }}
-                  className="py-6 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-brand-green flex flex-col items-center justify-center cursor-pointer text-slate-400 hover:text-brand-green dark:hover:text-emerald-400 transition-all"
-                >
-                  <Plus className="w-5 h-5 mb-1" />
-                  <span className="text-xs font-semibold">Додати пару</span>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const preselectedWeek: WeekType = filterWeek === 'num' ? 'num' : filterWeek === 'denom' ? 'denom' : 'all';
+                      onAddSlot(targetDay, slot.id, preselectedWeek, defaultSubgroupArg);
+                    }}
+                    className="py-5 rounded-xl border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-brand-green flex flex-col items-center justify-center cursor-pointer text-slate-400 hover:text-brand-green dark:hover:text-emerald-400 transition-all"
+                  >
+                    <Plus className="w-5 h-5 mb-1" />
+                    <span className="text-xs font-semibold">Постійна пара</span>
+                  </button>
+                  {onAddExtraClass && (
+                    <button
+                      type="button"
+                      onClick={() => onAddExtraClass(dayInfo.dateStr, slot.id)}
+                      className="py-5 rounded-xl border-2 border-dashed border-purple-200 dark:border-purple-900/60 hover:border-purple-500 flex flex-col items-center justify-center cursor-pointer text-purple-500 dark:text-purple-300 transition-all"
+                    >
+                      <CalendarPlus className="w-5 h-5 mb-1" />
+                      <span className="text-xs font-semibold">Разова на {dayInfo.shortDate}</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 <div className="py-4 text-center text-xs text-slate-400 dark:text-slate-400 font-medium">
@@ -592,7 +781,8 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
 
           {/* Day Headers */}
           {activeDays.map((day) => {
-            const isToday = currentDayKey === day.id;
+            const info = dayMetaByDay[day.id];
+            const isToday = info.isToday;
             const hasCustomSlots = dayTimeSlots && dayTimeSlots[day.id] && dayTimeSlots[day.id]!.length > 0;
 
             return (
@@ -619,8 +809,8 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                     </span>
                   )}
                 </div>
-                <div className={`text-[11px] mt-0.5 font-medium ${isToday ? 'text-emerald-100' : 'text-slate-400'}`}>
-                  {day.shortName}
+                <div className={`text-[11px] mt-0.5 font-semibold tabular-nums ${isToday ? 'text-emerald-100' : 'text-slate-400'}`}>
+                  {info.shortDate} • {day.shortName}
                 </div>
                 {schedule.some(s => s.day === day.id && s.subgroupId) && (
                   <div className="mt-1.5 flex items-center justify-center gap-1">
@@ -715,16 +905,16 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
 
                 {/* 2. Days Cells for this slot */}
                 {activeDays.map((day) => {
-                  const targetDay =
-                    day.id === 'sat' && saturdayConfig?.mode === 'duplicate'
-                      ? saturdayMappedDay || 'wed'
-                      : day.id;
+                  const info = dayMetaByDay[day.id];
+                  const targetDay = info.targetDay;
                   const daySlots = getTimeSlotsForDay(targetDay, slots, dayTimeSlots);
                   const effectiveSlot = daySlots.find(s => s.id === slot.id) || slot;
-                  const slotItems = filteredSchedule.filter(
-                    item => item.day === targetDay && item.slotId === slot.id
+                  const dayResolved = resolvedByDay[day.id] || [];
+                  const slotItems = dayResolved.filter((item) => item.slotId === slot.id);
+                  const activeSlotItems = slotItems.filter(
+                    (item) => item.exceptionStatus !== 'cancelled' && item.exceptionStatus !== 'moved_out'
                   );
-                  const isToday = currentDayKey === day.id;
+                  const isToday = info.isToday;
 
                   return (
                     <div 
@@ -741,22 +931,28 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                                 item={item}
                                 slot={effectiveSlot}
                                 isCurrent={isToday && currentActivePairId === item.id}
-                                onEdit={(item) => canEditSchedule && onEdit(item)}
+                                onEdit={(it) => canEditSchedule && onEdit(it, info.dateStr)}
+                                onManageException={
+                                  canEditSchedule && onManageException
+                                    ? (it) => onManageException(it, info.dateStr)
+                                    : undefined
+                                }
+                                onRemoveException={canEditSchedule ? onRemoveException : undefined}
                                 isEditMode={canEditSchedule && isEditMode}
                               />
                             </div>
                           ))}
-                          {canEditSchedule && isEditMode && isParityEnabled && slotItems.length === 1 && slotItems[0].weekType !== 'all' && (
+                          {canEditSchedule && isEditMode && isParityEnabled && activeSlotItems.length === 1 && !activeSlotItems[0].exceptionStatus && activeSlotItems[0].weekType !== 'all' && (
                             <button
                               type="button"
                               onClick={() => {
-                                const oppositeWeek: WeekType = slotItems[0].weekType === 'num' ? 'denom' : 'num';
+                                const oppositeWeek: WeekType = activeSlotItems[0].weekType === 'num' ? 'denom' : 'num';
                                 onAddSlot(targetDay, slot.id, oppositeWeek, defaultSubgroupArg);
                               }}
                               className="w-full py-1.5 px-2 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 hover:border-brand-green hover:bg-emerald-50/20 text-slate-500 hover:text-brand-green dark:hover:text-emerald-400 text-[10px] font-bold flex items-center justify-center gap-1 transition-all mt-auto cursor-pointer"
                             >
                               <Plus className="w-3 h-3" />
-                              <span>Додати ({getWeekTypeLabel(slotItems[0].weekType === 'num' ? 'denom' : 'num', institutionType)})</span>
+                              <span>Додати ({getWeekTypeLabel(activeSlotItems[0].weekType === 'num' ? 'denom' : 'num', institutionType)})</span>
                             </button>
                           )}
                           {canEditSchedule && isEditMode && subgroups.length > 0 && (
@@ -776,20 +972,32 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                       ) : (
                         /* Empty Slot - Clean & Parallel */
                         (canEditSchedule && isEditMode) ? (
-                          <div
-                            onClick={() => {
-                              const preselectedWeek: WeekType = filterWeek === 'num' ? 'num' : filterWeek === 'denom' ? 'denom' : 'all';
-                              onAddSlot(targetDay, slot.id, preselectedWeek, defaultSubgroupArg);
-                            }}
-                            className="group h-full min-h-[145px] rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-brand-green/60 dark:hover:border-emerald-500/60 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/20 flex flex-col items-center justify-center cursor-pointer transition-all"
-                            title={`Додати пару на ${day.name}, ${effectiveSlot.label} (${effectiveSlot.start} – ${effectiveSlot.end})`}
-                          >
-                            <div className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 group-hover:bg-brand-green group-hover:text-white flex items-center justify-center text-slate-400 transition-colors mb-1.5">
-                              <Plus className="w-4 h-4" />
+                          <div className="h-full min-h-[145px] flex flex-col gap-1.5">
+                            <div
+                              onClick={() => {
+                                const preselectedWeek: WeekType = filterWeek === 'num' ? 'num' : filterWeek === 'denom' ? 'denom' : 'all';
+                                onAddSlot(targetDay, slot.id, preselectedWeek, defaultSubgroupArg);
+                              }}
+                              className="group flex-1 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-800 hover:border-brand-green/60 dark:hover:border-emerald-500/60 hover:bg-emerald-50/20 dark:hover:bg-emerald-950/20 flex flex-col items-center justify-center cursor-pointer transition-all p-2"
+                              title={`Додати пару на ${day.name}, ${effectiveSlot.label} (${effectiveSlot.start} – ${effectiveSlot.end})`}
+                            >
+                              <div className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 group-hover:bg-brand-green group-hover:text-white flex items-center justify-center text-slate-400 transition-colors mb-1">
+                                <Plus className="w-3.5 h-3.5" />
+                              </div>
+                              <span className="text-[11px] font-semibold text-slate-400 group-hover:text-brand-green dark:group-hover:text-emerald-400 transition-colors">
+                                + Постійна пара
+                              </span>
                             </div>
-                            <span className="text-[11px] font-semibold text-slate-400 group-hover:text-brand-green dark:group-hover:text-emerald-400 transition-colors">
-                              + Додати пару
-                            </span>
+                            {onAddExtraClass && (
+                              <button
+                                type="button"
+                                onClick={() => onAddExtraClass(info.dateStr, slot.id)}
+                                className="py-1.5 px-2 rounded-xl border border-dashed border-purple-300/80 dark:border-purple-800/70 hover:border-purple-500 hover:bg-purple-50/20 dark:hover:bg-purple-950/20 text-[10px] font-bold text-purple-600 dark:text-purple-300 flex items-center justify-center gap-1 transition-all cursor-pointer"
+                              >
+                                <CalendarPlus className="w-3 h-3" />
+                                <span>Разова ({info.shortDate})</span>
+                              </button>
+                            )}
                           </div>
                         ) : (
                           /* Non-edit mode: subtle, quiet empty space keeping row height uniform */

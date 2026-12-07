@@ -1,16 +1,20 @@
 import crypto from 'node:crypto';
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { config, hasGoogleAuth, hasTelegramAuth } from '../config.js';
+import { config, hasGoogleAuth, hasTelegramAuth, isHttpsApp } from '../config.js';
 import { query, withTx } from '../db.js';
 import { generateToken, hashPassword, verifyPassword } from '../auth/crypto.js';
 import {
   createUserSession,
   destroyUserSession,
+  extractRequestSessionTokenHash,
   normalizeTelegramNotificationPrefs,
+  parseUserAgentLabel,
   resolveSessionUser,
+  SESSION_COOKIE_NAME,
 } from '../auth/session.js';
 import { requireAuth } from '../auth/rbac.js';
+import { realtimeHub } from '../sse.js';
 import { sendTelegramBotMessage } from '../telegramNotifier.js';
 import { deleteUploadedUrl, saveBase64Image, saveRemoteAvatar, saveTelegramBotProfileAvatar } from '../uploads.js';
 
@@ -54,6 +58,47 @@ const TelegramWebAppSchema = z.object({
   inviteCode: z.string().trim().max(32).optional(),
   linkToken: z.string().trim().max(128).optional(),
 });
+
+const CredentialsSchema = z.object({
+  email: z.string().trim().email('Введіть коректний email').max(180).optional(),
+  currentPassword: z.string().max(128).optional(),
+  newPassword: z.string().min(8, 'Пароль має містити мінімум 8 символів').max(128).optional(),
+});
+
+const RevokeSessionsSchema = z.object({
+  includeCurrent: z.boolean().optional(),
+});
+
+const DeleteAccountSchema = z.object({
+  confirmText: z.string().trim().min(1).max(32),
+});
+
+function sanitizeRelativeRedirect(raw?: string | null, fallback = '/workspaces'): string {
+  const val = (raw || '').trim();
+  if (!val || !val.startsWith('/') || val.startsWith('//') || /[\r\n]/.test(val)) {
+    return fallback;
+  }
+  return val;
+}
+
+function appendQueryParams(relativePath: string, params: Record<string, string>): string {
+  const safePath = sanitizeRelativeRedirect(relativePath);
+  const url = new URL(safePath, 'https://unihub.local');
+  for (const [k, v] of Object.entries(params)) {
+    url.searchParams.set(k, v);
+  }
+  return `${url.pathname}${url.search}${url.hash}`;
+}
+
+function hasOtherLoginMethod(
+  row: { email: string | null; password_hash: string | null; google_sub: string | null; telegram_id: string | null },
+  excluding: 'telegram' | 'google'
+): boolean {
+  const hasEmailPassword = Boolean(row.email && row.password_hash);
+  const hasGoogle = excluding !== 'google' && Boolean(row.google_sub);
+  const hasTelegram = excluding !== 'telegram' && Boolean(row.telegram_id);
+  return hasEmailPassword || hasGoogle || hasTelegram;
+}
 
 async function linkTelegramIdentityToUser(
   userId: string,
@@ -256,12 +301,12 @@ export async function authRoutes(app: FastifyInstance) {
     const userId = userRes.rows[0].id;
 
     const joinedSlug = await joinGroupByInviteIfValid(userId, parsed.data.inviteCode);
-    await createUserSession(userId, reply);
+    await createUserSession(userId, reply, req);
 
     const groups = await listUserGroups(userId);
     req.cookies = req.cookies || {};
     const user = await query(
-      `SELECT id, email, nickname, avatar_url, avatar_frame, google_sub, telegram_id, telegram_username, telegram_notifications, stats, created_at FROM users WHERE id = $1`,
+      `SELECT id, email, (password_hash IS NOT NULL) AS has_password, nickname, avatar_url, avatar_frame, google_sub, telegram_id, telegram_username, telegram_notifications, stats, created_at FROM users WHERE id = $1`,
       [userId]
     );
     const u = user.rows[0];
@@ -269,6 +314,7 @@ export async function authRoutes(app: FastifyInstance) {
       user: {
         id: u.id,
         email: u.email,
+        hasPassword: Boolean(u.has_password),
         nickname: u.nickname,
         avatarUrl: u.avatar_url,
         avatarFrame: u.avatar_frame,
@@ -321,13 +367,14 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const joinedSlug = await joinGroupByInviteIfValid(u.id, parsed.data.inviteCode);
-    await createUserSession(u.id, reply);
+    await createUserSession(u.id, reply, req);
     const groups = await listUserGroups(u.id);
 
     return {
       user: {
         id: u.id,
         email: u.email,
+        hasPassword: Boolean(u.password_hash),
         nickname: u.nickname,
         avatarUrl: u.avatar_url,
         avatarFrame: u.avatar_frame || 'none',
@@ -467,7 +514,7 @@ export async function authRoutes(app: FastifyInstance) {
     }
   });
 
-  // Google OAuth 2.0 Redirect Start
+  // Google OAuth 2.0 Redirect Start (Login / Register)
   app.get('/api/auth/google', async (req, reply) => {
     if (!hasGoogleAuth) {
       return reply.code(501).send({ error: 'Google OAuth ще не налаштований на сервері' });
@@ -475,10 +522,44 @@ export async function authRoutes(app: FastifyInstance) {
     const q = req.query as { invite?: string; redirect?: string };
     const state = generateToken(24);
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    const safeRedirect = sanitizeRelativeRedirect(q.redirect, '/workspaces');
 
     await query(
       `INSERT INTO oauth_states (state, provider, invite_code, redirect_to, expires_at) VALUES ($1, 'google', $2, $3, $4)`,
-      [state, q.invite || null, q.redirect || '/workspaces', expiresAt.toISOString()]
+      [state, q.invite || null, safeRedirect, expiresAt.toISOString()]
+    );
+
+    const params = new URLSearchParams({
+      client_id: config.googleClientId,
+      redirect_uri: `${config.appUrl}/api/auth/google/callback`,
+      response_type: 'code',
+      scope: 'openid email profile',
+      state,
+      prompt: 'select_account',
+    });
+
+    return reply.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+  });
+
+  // Google OAuth 2.0 Link to Existing Authenticated User
+  app.get('/api/auth/google/link', async (req, reply) => {
+    const q = req.query as { redirect?: string };
+    const safeRedirect = sanitizeRelativeRedirect(q.redirect, '/workspaces');
+
+    const user = await resolveSessionUser(req);
+    if (!user) {
+      return reply.redirect(`${config.appUrl}/auth?error=auth_required`);
+    }
+    if (!hasGoogleAuth) {
+      return reply.redirect(`${config.appUrl}${appendQueryParams(safeRedirect, { authError: 'google_not_configured' })}`);
+    }
+
+    const state = generateToken(24);
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await query(
+      `INSERT INTO oauth_states (state, provider, redirect_to, link_user_id, expires_at)
+       VALUES ($1, 'google_link', $2, $3, $4)`,
+      [state, safeRedirect, user.id, expiresAt.toISOString()]
     );
 
     const params = new URLSearchParams({
@@ -503,15 +584,22 @@ export async function authRoutes(app: FastifyInstance) {
       return reply.redirect(`${config.appUrl}/auth?error=google_cancelled`);
     }
 
-    const stateRes = await query<{ invite_code: string | null; redirect_to: string | null }>(
-      `DELETE FROM oauth_states WHERE state = $1 AND provider = 'google' AND expires_at > now()
-       RETURNING invite_code, redirect_to`,
+    const stateRes = await query<{
+      provider: string;
+      invite_code: string | null;
+      redirect_to: string | null;
+      link_user_id: string | null;
+    }>(
+      `DELETE FROM oauth_states WHERE state = $1 AND provider IN ('google', 'google_link') AND expires_at > now()
+       RETURNING provider, invite_code, redirect_to, link_user_id`,
       [q.state]
     );
     const st = stateRes.rows[0];
     if (!st) {
       return reply.redirect(`${config.appUrl}/auth?error=invalid_state`);
     }
+
+    const fallbackBack = sanitizeRelativeRedirect(st.redirect_to, '/workspaces');
 
     try {
       const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
@@ -526,18 +614,30 @@ export async function authRoutes(app: FastifyInstance) {
         }),
       });
       if (!tokenRes.ok) {
-        return reply.redirect(`${config.appUrl}/auth?error=google_token_failed`);
+        return reply.redirect(
+          st.provider === 'google_link'
+            ? `${config.appUrl}${appendQueryParams(fallbackBack, { authError: 'google_token_failed' })}`
+            : `${config.appUrl}/auth?error=google_token_failed`
+        );
       }
       const tokenData = (await tokenRes.json()) as { access_token?: string };
       if (!tokenData.access_token) {
-        return reply.redirect(`${config.appUrl}/auth?error=google_token_missing`);
+        return reply.redirect(
+          st.provider === 'google_link'
+            ? `${config.appUrl}${appendQueryParams(fallbackBack, { authError: 'google_token_missing' })}`
+            : `${config.appUrl}/auth?error=google_token_missing`
+        );
       }
 
       const profileRes = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
         headers: { Authorization: `Bearer ${tokenData.access_token}` },
       });
       if (!profileRes.ok) {
-        return reply.redirect(`${config.appUrl}/auth?error=google_profile_failed`);
+        return reply.redirect(
+          st.provider === 'google_link'
+            ? `${config.appUrl}${appendQueryParams(fallbackBack, { authError: 'google_profile_failed' })}`
+            : `${config.appUrl}/auth?error=google_profile_failed`
+        );
       }
       const profile = (await profileRes.json()) as {
         sub: string;
@@ -549,6 +649,61 @@ export async function authRoutes(app: FastifyInstance) {
 
       const savedPicture = await saveRemoteAvatar(profile.picture);
       const email = profile.email_verified && profile.email ? profile.email.toLowerCase() : null;
+
+      // Flow 1: Linking Google to an existing account
+      if (st.provider === 'google_link' && st.link_user_id) {
+        const linkResult = await withTx(async (client) => {
+          const targetRes = await client.query<{ id: string; email: string | null; avatar_url: string | null }>(
+            'SELECT id, email, avatar_url FROM users WHERE id = $1',
+            [st.link_user_id]
+          );
+          const targetUser = targetRes.rows[0];
+          if (!targetUser) {
+            return { ok: false as const, code: 'user_not_found' };
+          }
+
+          const existingOwner = await client.query<{ id: string }>(
+            'SELECT id FROM users WHERE google_sub = $1',
+            [profile.sub]
+          );
+          if (existingOwner.rows[0] && existingOwner.rows[0].id !== targetUser.id) {
+            return { ok: false as const, code: 'google_already_linked' };
+          }
+
+          let nextEmail = targetUser.email;
+          if (!nextEmail && email) {
+            const emailOwner = await client.query<{ id: string }>(
+              'SELECT id FROM users WHERE email = $1 AND id <> $2',
+              [email, targetUser.id]
+            );
+            if (emailOwner.rows.length === 0) {
+              nextEmail = email;
+            }
+          }
+
+          await client.query(
+            `UPDATE users
+             SET google_sub = $1,
+                 email = COALESCE(email, $2),
+                 avatar_url = COALESCE(avatar_url, $3),
+                 updated_at = now()
+             WHERE id = $4`,
+            [profile.sub, nextEmail, savedPicture, targetUser.id]
+          );
+          return { ok: true as const };
+        });
+
+        if (!linkResult.ok) {
+          return reply.redirect(
+            `${config.appUrl}${appendQueryParams(fallbackBack, { authError: linkResult.code })}`
+          );
+        }
+        return reply.redirect(
+          `${config.appUrl}${appendQueryParams(fallbackBack, { authLinked: 'google' })}`
+        );
+      }
+
+      // Flow 2: Normal Login / Register via Google
       const userId = await withTx(async (client) => {
         const bySub = await client.query<{ id: string; avatar_url: string | null }>(
           'SELECT id, avatar_url FROM users WHERE google_sub = $1',
@@ -590,18 +745,17 @@ export async function authRoutes(app: FastifyInstance) {
       });
 
       const joinedSlug = await joinGroupByInviteIfValid(userId, st.invite_code);
-      await createUserSession(userId, reply);
+      await createUserSession(userId, reply, req);
 
-      const safeRedirect = joinedSlug
-        ? `/g/${joinedSlug}`
-        : st.redirect_to && st.redirect_to.startsWith('/')
-          ? st.redirect_to
-          : '/workspaces';
-
+      const safeRedirect = joinedSlug ? `/g/${joinedSlug}` : fallbackBack;
       return reply.redirect(`${config.appUrl}${safeRedirect}`);
     } catch (err) {
       req.log.error(err, 'Google OAuth error');
-      return reply.redirect(`${config.appUrl}/auth?error=google_internal`);
+      return reply.redirect(
+        st.provider === 'google_link'
+          ? `${config.appUrl}${appendQueryParams(fallbackBack, { authError: 'google_internal' })}`
+          : `${config.appUrl}/auth?error=google_internal`
+      );
     }
   });
 
@@ -666,7 +820,7 @@ export async function authRoutes(app: FastifyInstance) {
     });
 
     const joinedSlug = await joinGroupByInviteIfValid(userId, parsed.data.inviteCode);
-    await createUserSession(userId, reply);
+    await createUserSession(userId, reply, req);
     const groups = await listUserGroups(userId);
     return { success: true, joinedGroupSlug: joinedSlug, groups };
   });
@@ -714,7 +868,7 @@ export async function authRoutes(app: FastifyInstance) {
             return reply.code(linkRes.status).send({ error: linkRes.error });
           }
           const joinedSlug = await joinGroupByInviteIfValid(targetUserId, parsed.data.inviteCode);
-          await createUserSession(targetUserId, reply);
+          await createUserSession(targetUserId, reply, req);
           const groups = await listUserGroups(targetUserId);
           return { success: true, linked: true, joinedGroupSlug: joinedSlug, groups };
         }
@@ -763,7 +917,7 @@ export async function authRoutes(app: FastifyInstance) {
     });
 
     const joinedSlug = await joinGroupByInviteIfValid(userId, parsed.data.inviteCode);
-    await createUserSession(userId, reply);
+    await createUserSession(userId, reply, req);
     const groups = await listUserGroups(userId);
     return { success: true, joinedGroupSlug: joinedSlug, groups };
   });
@@ -859,19 +1013,284 @@ export async function authRoutes(app: FastifyInstance) {
     };
   });
 
-  // Unlink Telegram account (only if user has email or Google login available)
+  // Unlink Google account (only if another login method remains)
+  app.post('/api/auth/google/unlink', async (req, reply) => {
+    const user = await requireAuth(req, reply);
+    if (!user) return;
+
+    const rowRes = await query<{
+      email: string | null;
+      password_hash: string | null;
+      google_sub: string | null;
+      telegram_id: string | null;
+    }>('SELECT email, password_hash, google_sub, telegram_id FROM users WHERE id = $1', [user.id]);
+    const row = rowRes.rows[0];
+    if (!row || !hasOtherLoginMethod(row, 'google')) {
+      return reply.code(400).send({
+        error: 'Не можна відвʼязати Google, якщо це єдиний спосіб входу. Спочатку привʼяжіть Telegram або задайте email і пароль.',
+      });
+    }
+
+    await query(`UPDATE users SET google_sub = NULL, updated_at = now() WHERE id = $1`, [user.id]);
+    return { success: true };
+  });
+
+  // Set or update Email & Password (supports adding email+password to Telegram/Google accounts)
+  app.post(
+    '/api/auth/credentials',
+    { config: { rateLimit: { max: 10, timeWindow: '5 minutes' } } },
+    async (req, reply) => {
+      const user = await requireAuth(req, reply);
+      if (!user) return;
+
+      const parsed = CredentialsSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return reply.code(400).send({ error: parsed.error.issues[0]?.message || 'Невірні облікові дані' });
+      }
+
+      const rowRes = await query<{
+        id: string;
+        email: string | null;
+        password_hash: string | null;
+      }>('SELECT id, email, password_hash FROM users WHERE id = $1', [user.id]);
+      const row = rowRes.rows[0];
+      if (!row) {
+        return reply.code(404).send({ error: 'Користувача не знайдено' });
+      }
+
+      const incomingEmail = parsed.data.email?.toLowerCase();
+      const { currentPassword, newPassword } = parsed.data;
+
+      if (!incomingEmail && !newPassword) {
+        return reply.code(400).send({ error: 'Вкажіть email або новий пароль' });
+      }
+
+      if (row.password_hash) {
+        if (!currentPassword) {
+          return reply.code(400).send({ error: 'Введіть поточний пароль для підтвердження зміни' });
+        }
+        const ok = await verifyPassword(currentPassword, row.password_hash);
+        if (!ok) {
+          return reply.code(401).send({ error: 'Невірний поточний пароль' });
+        }
+      }
+
+      const nextEmail = incomingEmail ?? row.email;
+      if (!nextEmail) {
+        return reply.code(400).send({ error: 'Вкажіть email для входу' });
+      }
+      if (!row.password_hash && !newPassword) {
+        return reply.code(400).send({ error: 'Задайте пароль мінімум із 8 символів' });
+      }
+
+      if (incomingEmail && incomingEmail !== row.email) {
+        const taken = await query<{ id: string }>('SELECT id FROM users WHERE email = $1 AND id <> $2', [
+          incomingEmail,
+          user.id,
+        ]);
+        if (taken.rows.length > 0) {
+          return reply.code(409).send({ error: 'Цей email вже використовується іншим акаунтом' });
+        }
+      }
+
+      const nextPasswordHash = newPassword ? await hashPassword(newPassword) : row.password_hash;
+
+      await query(
+        `UPDATE users
+         SET email = $1, password_hash = $2, updated_at = now()
+         WHERE id = $3`,
+        [nextEmail, nextPasswordHash, user.id]
+      );
+
+      return {
+        success: true,
+        user: {
+          ...user,
+          email: nextEmail,
+          hasPassword: Boolean(nextPasswordHash),
+        },
+      };
+    }
+  );
+
+  // List active sessions for current user
+  app.get('/api/auth/sessions', async (req, reply) => {
+    const user = await requireAuth(req, reply);
+    if (!user) return;
+
+    const currentTokenHash = extractRequestSessionTokenHash(req);
+    const res = await query<{
+      id: string;
+      token_hash: string;
+      user_agent: string | null;
+      ip_address: string | null;
+      created_at: Date;
+      last_seen_at: Date;
+      expires_at: Date;
+    }>(
+      `SELECT id, token_hash, user_agent, ip_address, created_at, last_seen_at, expires_at
+       FROM sessions
+       WHERE user_id = $1 AND expires_at > now()
+       ORDER BY (token_hash = $2) DESC, last_seen_at DESC`,
+      [user.id, currentTokenHash || '']
+    );
+
+    return {
+      sessions: res.rows.map((s) => ({
+        id: s.id,
+        deviceLabel: parseUserAgentLabel(s.user_agent),
+        userAgent: s.user_agent || null,
+        ipAddress: s.ip_address || null,
+        createdAt: s.created_at.toISOString(),
+        lastSeenAt: s.last_seen_at.toISOString(),
+        expiresAt: s.expires_at.toISOString(),
+        isCurrent: Boolean(currentTokenHash && s.token_hash === currentTokenHash),
+      })),
+    };
+  });
+
+  // Revoke a single active session
+  app.delete('/api/auth/sessions/:sessionId', async (req, reply) => {
+    const user = await requireAuth(req, reply);
+    if (!user) return;
+
+    const { sessionId } = req.params as { sessionId: string };
+    const idCheck = z.string().uuid().safeParse(sessionId);
+    if (!idCheck.success) {
+      return reply.code(400).send({ error: 'Невірний ідентифікатор сесії' });
+    }
+
+    const currentTokenHash = extractRequestSessionTokenHash(req);
+    const del = await query<{ token_hash: string }>(
+      `DELETE FROM sessions WHERE id = $1 AND user_id = $2 RETURNING token_hash`,
+      [sessionId, user.id]
+    );
+    if (del.rows.length === 0) {
+      return reply.code(404).send({ error: 'Сесію не знайдено' });
+    }
+
+    const revokedCurrent = Boolean(currentTokenHash && del.rows[0].token_hash === currentTokenHash);
+    if (revokedCurrent) {
+      reply.clearCookie(SESSION_COOKIE_NAME, {
+        path: '/',
+        httpOnly: true,
+        secure: isHttpsApp,
+        sameSite: 'lax',
+      });
+    }
+
+    return { success: true, revokedCurrent };
+  });
+
+  // Revoke all sessions (optionally keeping only current session)
+  app.post('/api/auth/sessions/revoke-all', async (req, reply) => {
+    const user = await requireAuth(req, reply);
+    if (!user) return;
+
+    const parsed = RevokeSessionsSchema.safeParse(req.body ?? {});
+    const includeCurrent = parsed.success ? parsed.data.includeCurrent !== false : true;
+    const currentTokenHash = extractRequestSessionTokenHash(req);
+
+    if (includeCurrent || !currentTokenHash) {
+      await query('DELETE FROM sessions WHERE user_id = $1', [user.id]);
+      reply.clearCookie(SESSION_COOKIE_NAME, {
+        path: '/',
+        httpOnly: true,
+        secure: isHttpsApp,
+        sameSite: 'lax',
+      });
+      return { success: true, signedOutCurrent: true };
+    }
+
+    await query('DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2', [user.id, currentTokenHash]);
+    return { success: true, signedOutCurrent: false };
+  });
+
+  // Permanently delete own account
+  app.delete(
+    '/api/auth/me',
+    { config: { rateLimit: { max: 5, timeWindow: '5 minutes' } } },
+    async (req, reply) => {
+      const user = await requireAuth(req, reply);
+      if (!user) return;
+
+      const parsed = DeleteAccountSchema.safeParse(req.body);
+      const confirmUpper = parsed.success ? parsed.data.confirmText.trim().toUpperCase() : '';
+      if (confirmUpper !== 'ВИДАЛИТИ' && confirmUpper !== 'DELETE') {
+        return reply.code(400).send({ error: 'Для підтвердження введіть слово ВИДАЛИТИ' });
+      }
+
+      const ownedRes = await query<{ id: string; name: string; member_count: string }>(
+        `SELECT g.id, g.name,
+                (SELECT COUNT(*) FROM group_members gm2 WHERE gm2.group_id = g.id) AS member_count
+         FROM group_members gm
+         JOIN groups g ON g.id = gm.group_id
+         WHERE gm.user_id = $1 AND gm.role = 'owner' AND g.deleted_at IS NULL`,
+        [user.id]
+      );
+
+      const multiMemberOwned = ownedRes.rows.filter((g) => Number(g.member_count || 0) > 1);
+      if (multiMemberOwned.length > 0) {
+        const names = multiMemberOwned.map((g) => `«${g.name}»`).join(', ');
+        return reply.code(409).send({
+          error: `Ви є творцем груп із іншими учасниками (${names}). Спочатку передайте права творця або видаліть ці групи в налаштуваннях.`,
+        });
+      }
+
+      const soloOwnedIds = ownedRes.rows.filter((g) => Number(g.member_count || 0) <= 1).map((g) => g.id);
+
+      const affectedGroups = await withTx(async (client) => {
+        if (soloOwnedIds.length > 0) {
+          await client.query(
+            `UPDATE groups SET deleted_at = now(), updated_at = now() WHERE id = ANY($1::uuid[])`,
+            [soloOwnedIds]
+          );
+        }
+
+        const memberGroupsRes = await client.query<{ group_id: string }>(
+          `SELECT gm.group_id
+           FROM group_members gm
+           JOIN groups g ON g.id = gm.group_id
+           WHERE gm.user_id = $1 AND g.deleted_at IS NULL`,
+          [user.id]
+        );
+
+        await client.query('DELETE FROM users WHERE id = $1', [user.id]);
+        return memberGroupsRes.rows.map((r) => r.group_id);
+      });
+
+      await deleteUploadedUrl(user.avatarUrl);
+      reply.clearCookie(SESSION_COOKIE_NAME, {
+        path: '/',
+        httpOnly: true,
+        secure: isHttpsApp,
+        sameSite: 'lax',
+      });
+
+      for (const gid of affectedGroups) {
+        realtimeHub.removePeer(gid, user.id);
+        realtimeHub.broadcast(gid, 'members_changed', { targetUserId: user.id, removed: true });
+      }
+
+      return { success: true };
+    }
+  );
+
+  // Unlink Telegram account (only if user has email+password or Google login available)
   app.post('/api/auth/telegram/unlink', async (req, reply) => {
     const user = await requireAuth(req, reply);
     if (!user) return;
 
-    const rowRes = await query<{ email: string | null; google_sub: string | null }>(
-      'SELECT email, google_sub FROM users WHERE id = $1',
-      [user.id]
-    );
+    const rowRes = await query<{
+      email: string | null;
+      password_hash: string | null;
+      google_sub: string | null;
+      telegram_id: string | null;
+    }>('SELECT email, password_hash, google_sub, telegram_id FROM users WHERE id = $1', [user.id]);
     const row = rowRes.rows[0];
-    if (!row || (!row.email && !row.google_sub)) {
+    if (!row || !hasOtherLoginMethod(row, 'telegram')) {
       return reply.code(400).send({
-        error: 'Не можна відвʼязати Telegram, якщо це єдиний спосіб входу в акаунт',
+        error: 'Не можна відвʼязати Telegram, якщо це єдиний спосіб входу. Спочатку привʼяжіть Google або задайте email і пароль.',
       });
     }
 

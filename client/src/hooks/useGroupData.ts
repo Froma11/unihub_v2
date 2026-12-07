@@ -12,6 +12,7 @@ import {
   InstitutionType,
   MarketplaceItem,
   MarketplaceStatus,
+  ScheduleException,
   SubjectItem,
   TeacherProfile,
 } from '../types';
@@ -52,6 +53,7 @@ export function extractDisciplinesFromSchedule(
 export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () => void) {
   const [group, setGroup] = useState<GroupSummary | null>(null);
   const [schedule, setSchedule] = useState<SubjectItem[]>([]);
+  const [scheduleExceptions, setScheduleExceptions] = useState<ScheduleException[]>([]);
   const [notes, setNotes] = useState<ImportantNote[]>([]);
   const [contacts, setContacts] = useState<ImportantContact[]>([]);
   const [teachers, setTeachers] = useState<TeacherProfile[]>([]);
@@ -91,7 +93,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
       prevFeaturesRef.current = { ...(g.settings?.features || {}) };
 
       const [schedRes, notesRes, membersRes, teachersRes, marketRes, annRes] = await Promise.all([
-        apiRequest<{ items: SubjectItem[] }>(`/api/groups/${g.id}/schedule`),
+        apiRequest<{ items: SubjectItem[]; exceptions?: ScheduleException[] }>(`/api/groups/${g.id}/schedule`),
         g.settings.features?.notes !== false
           ? apiRequest<{ notes: ImportantNote[]; contacts: ImportantContact[] }>(`/api/groups/${g.id}/notes`)
           : Promise.resolve({ notes: [], contacts: [] }),
@@ -110,6 +112,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
       ]);
 
       setSchedule(schedRes.items || []);
+      setScheduleExceptions(schedRes.exceptions || []);
       setNotes(notesRes.notes || []);
       setContacts(notesRes.contacts || []);
       setMembers(membersRes.members || []);
@@ -152,6 +155,13 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
       try {
         const items = JSON.parse(e.data);
         if (Array.isArray(items)) setSchedule(items);
+      } catch {}
+    });
+
+    es.addEventListener('schedule_exceptions', (e: MessageEvent) => {
+      try {
+        const list = JSON.parse(e.data);
+        if (Array.isArray(list)) setScheduleExceptions(list);
       } catch {}
     });
 
@@ -373,11 +383,15 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
         }
         return it;
       });
-      const res = await apiRequest<{ items: SubjectItem[] }>(`/api/groups/${group.id}/schedule/import`, {
-        method: 'POST',
-        body: JSON.stringify({ schedule: next }),
-      });
+      const res = await apiRequest<{ items: SubjectItem[]; exceptions?: ScheduleException[] }>(
+        `/api/groups/${group.id}/schedule/import`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ schedule: next }),
+        }
+      );
       setSchedule(res.items);
+      if (res.exceptions) setScheduleExceptions(res.exceptions);
       return;
     }
 
@@ -390,27 +404,60 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
 
   const deleteScheduleItem = async (id: string) => {
     if (!group) return;
-    const res = await apiRequest<{ items: SubjectItem[] }>(`/api/groups/${group.id}/schedule/${id}`, {
-      method: 'DELETE',
-    });
+    const res = await apiRequest<{ items: SubjectItem[]; exceptions?: ScheduleException[] }>(
+      `/api/groups/${group.id}/schedule/${id}`,
+      {
+        method: 'DELETE',
+      }
+    );
     setSchedule(res.items);
+    if (res.exceptions) setScheduleExceptions(res.exceptions);
   };
 
   const clearDaySchedule = async (day: string) => {
     if (!group) return;
-    const res = await apiRequest<{ items: SubjectItem[] }>(`/api/groups/${group.id}/schedule/day/${day}`, {
-      method: 'DELETE',
-    });
+    const res = await apiRequest<{ items: SubjectItem[]; exceptions?: ScheduleException[] }>(
+      `/api/groups/${group.id}/schedule/day/${day}`,
+      {
+        method: 'DELETE',
+      }
+    );
     setSchedule(res.items);
+    if (res.exceptions) setScheduleExceptions(res.exceptions);
   };
 
   const importSchedule = async (items: SubjectItem[]) => {
     if (!group) return;
-    const res = await apiRequest<{ items: SubjectItem[] }>(`/api/groups/${group.id}/schedule/import`, {
-      method: 'POST',
-      body: JSON.stringify({ schedule: items }),
-    });
+    const res = await apiRequest<{ items: SubjectItem[]; exceptions?: ScheduleException[] }>(
+      `/api/groups/${group.id}/schedule/import`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ schedule: items }),
+      }
+    );
     setSchedule(res.items);
+    if (res.exceptions) setScheduleExceptions(res.exceptions);
+  };
+
+  const saveScheduleException = async (payload: Omit<ScheduleException, 'id'> & { id?: string }) => {
+    if (!group) return;
+    const res = await apiRequest<{ exception: ScheduleException; exceptions: ScheduleException[] }>(
+      `/api/groups/${group.id}/schedule/exceptions`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    setScheduleExceptions(res.exceptions || []);
+  };
+
+  const deleteScheduleException = async (exceptionId: string) => {
+    if (!group) return;
+    const res = await apiRequest<{ exceptions: ScheduleException[] }>(
+      `/api/groups/${group.id}/schedule/exceptions/${encodeURIComponent(exceptionId)}`,
+      { method: 'DELETE' }
+    );
+    setScheduleExceptions(res.exceptions || []);
   };
 
   // Notes & Contacts actions
@@ -618,6 +665,7 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
   return {
     group,
     schedule,
+    scheduleExceptions,
     notes,
     contacts,
     teachers,
@@ -638,6 +686,8 @@ export function useGroupData(slugOrId: string | undefined, onAccessRevoked?: () 
     deleteScheduleItem,
     clearDaySchedule,
     importSchedule,
+    saveScheduleException,
+    deleteScheduleException,
     addNote,
     updateNote,
     deleteNote,

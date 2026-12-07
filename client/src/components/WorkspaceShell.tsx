@@ -19,7 +19,9 @@ import {
   MarketplaceItem,
   MarketplaceStatus,
   OnlinePeer,
+  ResolvedSubjectItem,
   SaturdayConfig,
+  ScheduleException,
   SubjectItem,
   TeacherProfile,
   TimeSlot,
@@ -43,6 +45,7 @@ import { AddSubjectModal } from './AddSubjectModal';
 import { EditSubjectModal } from './EditSubjectModal';
 import { BellsScheduleModal } from './BellsScheduleModal';
 import { SaturdaySettingsModal } from './SaturdaySettingsModal';
+import { ScheduleExceptionModal } from './ScheduleExceptionModal';
 import { TimezoneSelectorModal } from './TimezoneSelectorModal';
 import { OnlineUsersModal } from './OnlineUsersModal';
 import { ViewStudentProfileModal } from './ViewStudentProfileModal';
@@ -52,6 +55,7 @@ import { useTheme } from '../hooks/useTheme';
 import { useClassNotifications } from '../hooks/useClassNotifications';
 import {
   calculateCurrentWeekType,
+  formatLocalDate,
   getActiveClassInfo,
   getDayOfWeekKey,
   resolveEffectiveSaturdayDay,
@@ -77,6 +81,8 @@ export interface WorkspaceActions {
   onDeleteScheduleItem: (id: string) => Promise<void>;
   onClearDaySchedule: (day: DayOfWeek) => Promise<void>;
   onImportSchedule: (items: SubjectItem[]) => Promise<void>;
+  onSaveScheduleException: (payload: Omit<ScheduleException, 'id'> & { id?: string }) => Promise<void>;
+  onDeleteScheduleException: (exceptionId: string) => Promise<void>;
   onAddNote: (note: Omit<ImportantNote, 'id' | 'updatedAt'>) => Promise<void>;
   onUpdateNote: (note: ImportantNote) => Promise<void>;
   onDeleteNote: (id: string) => Promise<void>;
@@ -130,6 +136,7 @@ interface WorkspaceShellProps {
   allGroups: GroupSummary[];
   members: GroupMember[];
   schedule: SubjectItem[];
+  scheduleExceptions?: ScheduleException[];
   notes: ImportantNote[];
   contacts: ImportantContact[];
   teachers: TeacherProfile[];
@@ -151,6 +158,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   allGroups,
   members,
   schedule,
+  scheduleExceptions = [],
   notes,
   contacts,
   teachers,
@@ -166,7 +174,22 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   onGoAuth,
   actions,
 }) => {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(() => {
+    if (typeof window === 'undefined') return 'dashboard';
+    const tabParam = new URLSearchParams(window.location.search).get('tab');
+    const validTabs: ActiveTab[] = [
+      'dashboard',
+      'announcements',
+      'schedule',
+      'links',
+      'notes',
+      'settings',
+      'profile',
+      'teachers',
+      'marketplace',
+    ];
+    return tabParam && validTabs.includes(tabParam as ActiveTab) ? (tabParam as ActiveTab) : 'dashboard';
+  });
   const { darkMode, setDarkMode } = useTheme();
 
   // Live clock + optional time simulation
@@ -253,9 +276,10 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         activeTimeSlots,
         saturdayConfig,
         isParityEnabled,
-        selectedSubgroupId
+        selectedSubgroupId,
+        scheduleExceptions
       ),
-    [schedule, localDate, currentWeekType, activeTimeSlots, saturdayConfig, isParityEnabled, selectedSubgroupId]
+    [schedule, scheduleExceptions, localDate, currentWeekType, activeTimeSlots, saturdayConfig, isParityEnabled, selectedSubgroupId]
   );
 
   const [filterWeek, setFilterWeek] = useState<'current' | 'all' | 'num' | 'denom'>('current');
@@ -277,7 +301,8 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
     saturdayMappedDay,
     isParityEnabled,
     selectedSubgroupId,
-    academicMode
+    academicMode,
+    scheduleExceptions
   );
 
   // Modals (mounted on demand!)
@@ -291,6 +316,60 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   }>({ open: false, day: 'mon', slotId: 1, weekType: 'all', prefillDiscipline: null });
 
   const [subjectToEdit, setSubjectToEdit] = useState<SubjectItem | null>(null);
+  const [editSubjectContextDate, setEditSubjectContextDate] = useState<string | null>(null);
+  const [exceptionModalState, setExceptionModalState] = useState<{
+    open: boolean;
+    mode: 'subject' | 'extra';
+    subject: SubjectItem | null;
+    defaultDate: string;
+    defaultSlotId?: number;
+    existingException: ScheduleException | null;
+  }>({
+    open: false,
+    mode: 'subject',
+    subject: null,
+    defaultDate: formatLocalDate(localDate),
+    existingException: null,
+  });
+
+  const handleOpenEditScheduleEntry = (item: ResolvedSubjectItem, dateStr?: string) => {
+    if (!canEditSchedule) return;
+    if (item.exceptionStatus === 'extra' && item.exceptionId) {
+      const existing = scheduleExceptions.find((ex) => ex.id === item.exceptionId) || null;
+      setExceptionModalState({
+        open: true,
+        mode: 'extra',
+        subject: null,
+        defaultDate: existing?.date || dateStr || formatLocalDate(localDate),
+        defaultSlotId: item.slotId,
+        existingException: existing,
+      });
+      return;
+    }
+    const baseItem =
+      (item.baseScheduleItemId ? schedule.find((s) => s.id === item.baseScheduleItemId) : undefined) || item;
+    setEditSubjectContextDate(dateStr || formatLocalDate(localDate));
+    setSubjectToEdit(baseItem);
+  };
+
+  const handleOpenExceptionForSubject = (item: ResolvedSubjectItem, dateStr?: string) => {
+    if (!canEditSchedule) return;
+    const baseItem =
+      (item.baseScheduleItemId ? schedule.find((s) => s.id === item.baseScheduleItemId) : undefined) || item;
+    const targetDate = dateStr || formatLocalDate(localDate);
+    const existing =
+      (item.exceptionId ? scheduleExceptions.find((ex) => ex.id === item.exceptionId) : null) ||
+      scheduleExceptions.find((ex) => ex.targetScheduleItemId === baseItem.id && ex.date === targetDate) ||
+      null;
+    setExceptionModalState({
+      open: true,
+      mode: item.exceptionStatus === 'extra' ? 'extra' : 'subject',
+      subject: item.exceptionStatus === 'extra' ? null : baseItem,
+      defaultDate: targetDate,
+      defaultSlotId: baseItem.slotId,
+      existingException: existing,
+    });
+  };
   const [isBellsOpen, setIsBellsOpen] = useState(false);
   const [isSaturdayOpen, setIsSaturdayOpen] = useState(false);
   const [isTimezoneOpen, setIsTimezoneOpen] = useState(false);
@@ -459,12 +538,13 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             <div className={activeTab === 'dashboard' ? 'block' : 'hidden'}>
               <DashboardOverview
                 schedule={schedule}
+                scheduleExceptions={scheduleExceptions}
                 effectiveDate={localDate}
                 currentWeekType={currentWeekType}
                 activeClassInfo={activeClassInfo}
-                onEditSubject={(subj) => {
-                  if (canEditSchedule) setSubjectToEdit(subj);
-                }}
+                onEditSubject={(subj) => handleOpenEditScheduleEntry(subj, formatLocalDate(localDate))}
+                onManageException={(subj) => handleOpenExceptionForSubject(subj, formatLocalDate(localDate))}
+                onRemoveException={canEditSchedule ? (exId) => void actions.onDeleteScheduleException(exId) : undefined}
                 onViewAllWeek={() => setActiveTab('schedule')}
                 onNavigateLinks={features.links ? () => setActiveTab('links') : undefined}
                 onNavigateNotes={features.notes ? () => setActiveTab('notes') : undefined}
@@ -510,13 +590,29 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               <div className={activeTab === 'schedule' ? 'block' : 'hidden'}>
                 <WeeklyScheduleGrid
                   schedule={schedule}
+                  scheduleExceptions={scheduleExceptions}
                   effectiveDate={localDate}
                   currentWeekType={currentWeekType}
+                  anchorMonday={group.settings.anchorMonday}
+                  anchorWeekType={group.settings.anchorWeekType || 'num'}
                   filterWeek={filterWeek}
                   setFilterWeek={setFilterWeek}
-                  onEdit={(subj) => {
-                    if (canEditSchedule) setSubjectToEdit(subj);
-                  }}
+                  onEdit={(subj, dateStr) => handleOpenEditScheduleEntry(subj, dateStr)}
+                  onManageException={(subj, dateStr) => handleOpenExceptionForSubject(subj, dateStr)}
+                  onRemoveException={canEditSchedule ? (exId) => void actions.onDeleteScheduleException(exId) : undefined}
+                  onAddExtraClass={
+                    canEditSchedule
+                      ? (dateStr, slotId = 1) =>
+                          setExceptionModalState({
+                            open: true,
+                            mode: 'extra',
+                            subject: null,
+                            defaultDate: dateStr,
+                            defaultSlotId: slotId,
+                            existingException: null,
+                          })
+                      : undefined
+                  }
                   onAddSlot={(day, slotId, weekType = 'all', subgroupId) => {
                     if (!canEditSchedule) return;
                     setAddModalDefaults({
@@ -768,7 +864,10 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         <EditSubjectModal
           subject={subjectToEdit}
           isOpen={Boolean(subjectToEdit)}
-          onClose={() => setSubjectToEdit(null)}
+          onClose={() => {
+            setSubjectToEdit(null);
+            setEditSubjectContextDate(null);
+          }}
           onSave={(updated, syncAll) => void actions.onUpdateScheduleItem(updated, syncAll)}
           onDelete={(id) => void actions.onDeleteScheduleItem(id)}
           onDuplicate={(subj, targetDay, targetSlotId, targetWeekType) =>
@@ -779,16 +878,39 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
               weekType: targetWeekType || subj.weekType,
             })
           }
+          onOpenException={(subj) =>
+            handleOpenExceptionForSubject(subj, editSubjectContextDate || formatLocalDate(localDate))
+          }
           allSchedule={schedule}
           timeSlots={timezone.baseKyivSlots}
           dayTimeSlots={group.settings.dayTimeSlots}
           onOpenBellsModal={() => {
             setSubjectToEdit(null);
+            setEditSubjectContextDate(null);
             setIsBellsOpen(true);
           }}
           isParityEnabled={isParityEnabled}
           subgroups={group.settings.subgroups}
           selectedSubgroupId={selectedSubgroupId}
+        />
+      )}
+
+      {exceptionModalState.open && (
+        <ScheduleExceptionModal
+          isOpen={exceptionModalState.open}
+          onClose={() => setExceptionModalState((s) => ({ ...s, open: false, existingException: null }))}
+          mode={exceptionModalState.mode}
+          subject={exceptionModalState.subject}
+          defaultDate={exceptionModalState.defaultDate}
+          defaultSlotId={exceptionModalState.defaultSlotId}
+          existingException={exceptionModalState.existingException}
+          allExceptions={scheduleExceptions}
+          timeSlots={timezone.baseKyivSlots}
+          dayTimeSlots={group.settings.dayTimeSlots}
+          subgroups={group.settings.subgroups}
+          disciplines={disciplines}
+          onSave={actions.onSaveScheduleException}
+          onDelete={actions.onDeleteScheduleException}
         />
       )}
 

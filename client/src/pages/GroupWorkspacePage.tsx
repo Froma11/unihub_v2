@@ -112,6 +112,8 @@ export const GroupWorkspacePage: React.FC = () => {
     onDeleteScheduleItem: (id) => groupData.deleteScheduleItem(id),
     onClearDaySchedule: (day) => groupData.clearDaySchedule(day),
     onImportSchedule: (items) => groupData.importSchedule(items),
+    onSaveScheduleException: (payload) => groupData.saveScheduleException(payload),
+    onDeleteScheduleException: (exceptionId) => groupData.deleteScheduleException(exceptionId),
     onAddNote: async (note) => {
       await groupData.addNote(note);
       await refreshMe();
@@ -149,6 +151,7 @@ export const GroupWorkspacePage: React.FC = () => {
       allGroups={groups}
       members={groupData.members}
       schedule={groupData.schedule}
+      scheduleExceptions={groupData.scheduleExceptions}
       notes={groupData.notes}
       contacts={groupData.contacts}
       teachers={groupData.teachers}

@@ -10,9 +10,11 @@ import {
   Coffee, 
   Info, 
   Clock,
-  CheckCircle2
+  CheckCircle2,
+  CalendarX2,
+  RotateCcw
 } from 'lucide-react';
-import { SubjectItem, TimeSlot } from '../types';
+import { ResolvedSubjectItem, TimeSlot } from '../types';
 import { TIME_SLOTS } from '../utils/scheduleConstants';
 import { trackPairClick } from '../utils/pairStats';
 import { GoogleMeetIcon } from './GoogleMeetIcon';
@@ -21,13 +23,22 @@ import { getVideoLinkInfo, getWeekTypeLabel } from '../utils/scheduleUtils';
 import { haptics } from '../utils/haptics';
 
 interface SubjectCardProps {
-  item: SubjectItem;
+  item: ResolvedSubjectItem;
   slot?: TimeSlot;
   isCurrent?: boolean;
   isPassed?: boolean;
-  onEdit: (item: SubjectItem) => void;
+  onEdit: (item: ResolvedSubjectItem) => void;
+  onManageException?: (item: ResolvedSubjectItem) => void;
+  onRemoveException?: (exceptionId: string) => void;
   compact?: boolean;
   isEditMode?: boolean;
+}
+
+function formatShortExceptionDate(dateStr?: string): string {
+  if (!dateStr) return '';
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  return `${parts[2]}.${parts[1]}`;
 }
 
 export const SubjectCard: React.FC<SubjectCardProps> = ({
@@ -36,7 +47,8 @@ export const SubjectCard: React.FC<SubjectCardProps> = ({
   isCurrent = false,
   isPassed = false,
   onEdit,
-  compact = false,
+  onManageException,
+  onRemoveException,
   isEditMode = false,
 }) => {
   const [copiedType, setCopiedType] = useState<string | null>(null);
@@ -51,6 +63,68 @@ export const SubjectCard: React.FC<SubjectCardProps> = ({
     setCopiedType(type);
     setTimeout(() => setCopiedType(null), 2000);
   };
+
+  // Cancelled or moved-out card on specific date
+  if (item.exceptionStatus === 'cancelled' || item.exceptionStatus === 'moved_out') {
+    const isMoved = item.exceptionStatus === 'moved_out';
+    return (
+      <div
+        className={`h-full min-h-[125px] rounded-2xl p-3.5 sm:p-4 border border-dashed flex flex-col justify-between gap-2 transition-all ${
+          isMoved
+            ? 'border-amber-300 dark:border-amber-800/70 bg-amber-50/40 dark:bg-amber-950/20'
+            : 'border-rose-300 dark:border-rose-900/70 bg-rose-50/40 dark:bg-rose-950/20'
+        }`}
+      >
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-lg border ${
+                isMoved
+                  ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300/60 dark:border-amber-800/60'
+                  : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-300/60 dark:border-rose-800/60'
+              }`}
+            >
+              <CalendarX2 className="w-3 h-3 shrink-0" />
+              <span>
+                {isMoved
+                  ? `Перенесено на ${formatShortExceptionDate(item.movedToDate)}${item.movedToSlotId ? ` (${item.movedToSlotId} п.)` : ''}`
+                  : `Скасовано ${formatShortExceptionDate(item.exceptionDate)}`}
+              </span>
+            </span>
+
+            {isEditMode && item.exceptionId && onRemoveException && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemoveException(item.exceptionId!);
+                }}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-bold bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:border-brand-green hover:text-brand-green transition-colors cursor-pointer"
+                title="Відновити пару на цю дату"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Відновити</span>
+              </button>
+            )}
+          </div>
+
+          <h4 className="font-bold text-slate-500 dark:text-slate-400 text-sm leading-snug line-through">
+            {item.name}
+          </h4>
+          {matchedSlot && (
+            <div className="text-[11px] font-medium text-slate-400">
+              {matchedSlot.label} • {matchedSlot.start} – {matchedSlot.end}
+            </div>
+          )}
+          {item.exceptionReason && (
+            <p className="text-[11px] text-slate-600 dark:text-slate-300 italic">
+              {item.exceptionReason}
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // Holiday special card
   if (item.isHoliday) {
@@ -96,13 +170,29 @@ export const SubjectCard: React.FC<SubjectCardProps> = ({
               </span>
             ) : null}
 
-            {item.weekType !== 'all' && (
+            {item.weekType !== 'all' && !item.exceptionStatus && (
               <span className={`inline-flex items-center text-[10px] font-extrabold px-2 py-0.5 rounded-lg border shrink-0 ${
                 item.weekType === 'num'
                   ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200/60 dark:border-indigo-800/60'
                   : 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/60 dark:border-emerald-800/60'
               }`}>
                 {getWeekTypeLabel(item.weekType)}
+              </span>
+            )}
+
+            {item.exceptionStatus === 'moved_in' && (
+              <span className="inline-flex items-center text-[10px] font-extrabold px-2 py-0.5 rounded-lg border shrink-0 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200/60 dark:border-indigo-800/60">
+                Перенесено з {formatShortExceptionDate(item.movedFromDate)}
+              </span>
+            )}
+            {item.exceptionStatus === 'override' && (
+              <span className="inline-flex items-center text-[10px] font-extrabold px-2 py-0.5 rounded-lg border shrink-0 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200/60 dark:border-amber-800/60">
+                Зміна на {formatShortExceptionDate(item.exceptionDate)}
+              </span>
+            )}
+            {item.exceptionStatus === 'extra' && (
+              <span className="inline-flex items-center text-[10px] font-extrabold px-2 py-0.5 rounded-lg border shrink-0 bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300 border-purple-200/60 dark:border-purple-800/60">
+                Разова пара
               </span>
             )}
           </div>
@@ -124,14 +214,44 @@ export const SubjectCard: React.FC<SubjectCardProps> = ({
               </span>
             )}
 
-            {/* Quick Edit icon (visible ONLY in edit mode) */}
+            {/* Single-date cancel/reschedule OR revert exception action (visible ONLY in edit mode) */}
+            {isEditMode && !item.exceptionStatus && onManageException && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onManageException(item);
+                }}
+                className="p-1.5 rounded-lg text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-500 hover:text-white transition-all cursor-pointer"
+                title="Разово скасувати або перенести на іншу дату"
+              >
+                <CalendarX2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {isEditMode && item.exceptionId && onRemoveException && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemoveException(item.exceptionId!);
+                }}
+                className="p-1.5 rounded-lg text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-600 hover:text-white transition-all cursor-pointer"
+                title="Скасувати разову зміну"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            )}
+
+            {/* Quick Edit icon (visible ONLY in edit mode for recurring items, or extra items) */}
             {isEditMode && (
               <button
+                type="button"
                 onClick={(e) => {
                   e.stopPropagation();
                   onEdit(item);
                 }}
-                className="p-1.5 rounded-lg text-brand-green dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-brand-green hover:text-white transition-all"
+                className="p-1.5 rounded-lg text-brand-green dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-brand-green hover:text-white transition-all cursor-pointer"
                 title="Редагувати предмет і посилання"
               >
                 <Edit2 className="w-3.5 h-3.5" />
@@ -159,6 +279,11 @@ export const SubjectCard: React.FC<SubjectCardProps> = ({
             {item.room ? <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" /> : <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
             <span className="leading-tight">{item.room || item.notes}</span>
           </div>
+        )}
+        {item.exceptionReason && (
+          <p className="text-[11px] text-amber-700 dark:text-amber-300/90 italic mt-1.5">
+            {item.exceptionReason}
+          </p>
         )}
       </div>
 
