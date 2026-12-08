@@ -1408,7 +1408,7 @@ export const LinksDirectory: React.FC<LinksDirectoryProps> = ({
 
                               {/* Video Platform Switcher Buttons */}
                               {canEditSchedule && (
-                                <div className="grid grid-cols-4 gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl text-xs font-bold">
+                                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 p-1 bg-slate-100 dark:bg-slate-800/80 rounded-xl text-xs font-bold">
                                   <button
                                     type="button"
                                     onClick={() => setLocalLinks({

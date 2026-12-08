@@ -301,7 +301,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => void onUpdateAnnouncement(item.id, { isPinned: !item.isPinned })}
-                        className={`p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
+                        className={`p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
                           item.isPinned ? 'text-amber-500' : 'hover:text-slate-700 dark:hover:text-slate-200'
                         }`}
                         title={item.isPinned ? 'Відкріпити' : 'Закріпити вгорі'}
@@ -311,7 +311,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => openEdit(item)}
-                        className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
+                        className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200 transition-colors"
                         title="Редагувати"
                       >
                         <Edit3 className="w-4 h-4" />
@@ -323,7 +323,7 @@ export const AnnouncementsView: React.FC<AnnouncementsViewProps> = ({
                             void onDeleteAnnouncement(item.id);
                           }
                         }}
-                        className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 transition-colors"
+                        className="p-2 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 hover:text-rose-600 transition-colors"
                         title="Видалити"
                       >
                         <Trash2 className="w-4 h-4" />

@@ -501,14 +501,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
       {/* 2. SECTION: CONTACTS & PHONE NUMBERS */}
       {filteredContacts.length > 0 && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
-              <Phone className="w-4 h-4 text-brand-green dark:text-emerald-400" />
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <Phone className="w-4 h-4 text-brand-green dark:text-emerald-400 shrink-0" />
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 truncate">
                 Важливі телефони & Контакти ({filteredContacts.length})
               </h3>
             </div>
-            <span className="text-xs text-slate-400">
+            <span className="hidden sm:inline text-xs text-slate-400 shrink-0">
               Натисніть на номер для дзвінка або копіювання
             </span>
           </div>
@@ -595,15 +595,15 @@ export const NotesView: React.FC<NotesViewProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <a
                           href={getTelUri(c.phone)}
-                          className="font-bold text-sm sm:text-base text-slate-900 dark:text-white hover:text-brand-green dark:hover:text-emerald-400 font-mono tracking-wide transition-colors"
+                          className="font-bold text-sm sm:text-base text-slate-900 dark:text-white hover:text-brand-green dark:hover:text-emerald-400 font-mono tracking-wide transition-colors min-w-0 break-all"
                           title="Натисніть для дзвінка"
                         >
                           {c.phone}
                         </a>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             onClick={() => handleCopy(c.phone, `phone-${c.id}`)}
                             className="p-2 rounded-xl bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-brand-green dark:hover:text-emerald-400 shadow-sm transition-colors"
@@ -713,14 +713,14 @@ export const NotesView: React.FC<NotesViewProps> = ({
       {/* 3. SECTION: IMPORTANT NOTES & CHECKLISTS */}
       {filteredNotes.length > 0 && (
         <div className="space-y-4 pt-2">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
-              <StickyNote className="w-4 h-4 text-amber-500" />
-              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center gap-2 min-w-0">
+              <StickyNote className="w-4 h-4 text-amber-500 shrink-0" />
+              <h3 className="text-sm font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 truncate">
                 Важливі замітки & Реквізити ({filteredNotes.length})
               </h3>
             </div>
-            <span className="text-xs text-slate-400">
+            <span className="hidden sm:inline text-xs text-slate-400 shrink-0">
               Копіюйте тексти, IBAN та інструкції в один клік
             </span>
           </div>

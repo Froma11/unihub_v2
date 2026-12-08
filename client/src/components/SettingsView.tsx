@@ -493,7 +493,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={onExportJson}
@@ -525,9 +525,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* 1. Invite & Members */}
-      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-5">
+      <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-card space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Users className="w-5 h-5 text-brand-green dark:text-emerald-400" />
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Запрошення одногрупників та ролі ({members.length})
@@ -553,9 +553,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               type="text"
               readOnly
               value={inviteUrl}
-              className="flex-1 bg-transparent text-xs font-mono font-bold text-slate-800 dark:text-slate-100 px-2 py-1.5 focus:outline-none"
+              className="flex-1 min-w-0 bg-transparent text-xs font-mono font-bold text-slate-800 dark:text-slate-100 px-2 py-1.5 focus:outline-none"
             />
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleCopyInvite}
@@ -594,22 +594,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onViewMemberProfile?.(m)}
-                  className="flex items-center gap-3 min-w-0 text-left group cursor-pointer"
+                  className="flex items-center gap-3 flex-1 min-w-0 max-w-full text-left group cursor-pointer"
                   title="Переглянути профіль та статистику учасника"
                 >
                   <UserAvatar src={m.avatarUrl} alt={m.nickname} sizeClass="w-9 h-9" roundedClass="rounded-full" />
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5 group-hover:text-brand-green dark:group-hover:text-emerald-400 transition-colors">
-                      <span>{m.nickname}</span>
-                      {isSelf && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">Ви</span>}
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-1.5 min-w-0 group-hover:text-brand-green dark:group-hover:text-emerald-400 transition-colors">
+                      <span className="truncate min-w-0">{m.nickname}</span>
+                      {isSelf && <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 shrink-0">Ви</span>}
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
                       {m.groupTitle || (m.role === 'owner' ? 'Власник' : m.role === 'moderator' ? 'Модератор' : 'Учасник')}
                     </div>
                   </div>
                 </button>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {isOwner && !isSelf ? (
                     <>
                       <select
@@ -1013,11 +1013,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* 3. Workspace General Settings & Modules (Owner / Moderator) */}
       {canModerate && (
-        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-6 shadow-card space-y-5">
+        <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 p-4 sm:p-6 shadow-card space-y-5">
           <form onSubmit={handleSaveGeneral} className="space-y-5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                <Siren className="w-5 h-5 text-brand-green dark:text-emerald-400" />
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2 min-w-0">
+                <Siren className="w-5 h-5 text-brand-green dark:text-emerald-400 shrink-0" />
                 <span>Налаштування групи, модулів та тривог</span>
               </h3>
               <button
@@ -1158,13 +1158,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
                 Дата опорного понеділка (необов&apos;язково)
               </label>
-              <div className="flex items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5">
                 <input
                   type="date"
                   value={anchorMonday}
                   onChange={(e) => setAnchorMonday(e.target.value)}
                   disabled={!parityEnabled}
-                  className="flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold disabled:opacity-50"
+                  className="w-full sm:w-auto sm:flex-1 min-w-0 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold disabled:opacity-50"
                 />
                 {(['num', 'denom'] as const).map((wk) => (
                   <button
@@ -1390,18 +1390,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <span className="text-xs text-slate-400">Поки немає підгруп — всі пари спільні.</span>
               )}
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap sm:flex-nowrap gap-2">
               <input
                 type="text"
                 value={newSubgroupName}
                 onChange={(e) => setNewSubgroupName(e.target.value)}
                 placeholder="Наприклад: 1 підгрупа, Англійська B2, Німецька..."
-                className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
+                className="flex-1 min-w-0 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs"
               />
               <button
                 type="button"
                 onClick={() => void handleAddSubgroup()}
-                className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold flex items-center gap-1"
+                className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-bold flex items-center gap-1 shrink-0"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Додати</span>

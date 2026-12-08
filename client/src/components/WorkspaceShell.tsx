@@ -482,7 +482,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F14] text-slate-900 dark:text-slate-100 font-comfortaa flex flex-col relative">
+    <div className="min-h-screen bg-slate-50 dark:bg-[#0B0F14] text-slate-900 dark:text-slate-100 font-comfortaa flex flex-col relative overflow-x-clip">
       <InteractiveBackgroundGrid darkMode={darkMode} />
 
       <NotificationToast notification={notifications.activeToast} onDismiss={notifications.dismissToast} />
@@ -499,7 +499,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
         </div>
       )}
 
-      <div className="relative z-10 flex-1 max-w-[1850px] w-full mx-auto px-2 sm:px-4 md:px-6 py-2 sm:py-4 flex gap-4 md:gap-6 items-start">
+      <div className="relative z-10 flex-1 max-w-[1850px] w-full mx-auto px-0 sm:px-4 md:px-6 pt-0 pb-2 sm:py-4 flex gap-4 md:gap-6 items-start">
         <Sidebar
           activeTab={activeTab}
           onSelectTab={setActiveTab}
@@ -534,7 +534,7 @@ export const WorkspaceShell: React.FC<WorkspaceShellProps> = ({
             academicMode={academicMode}
           />
 
-          <main className="flex-1 py-4 sm:py-6 pb-24 md:pb-10">
+          <main className="flex-1 px-2.5 sm:px-0 py-3.5 sm:py-6 pb-24 md:pb-10">
             <div className={activeTab === 'dashboard' ? 'block' : 'hidden'}>
               <DashboardOverview
                 schedule={schedule}

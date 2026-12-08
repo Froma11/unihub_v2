@@ -510,10 +510,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       type="button"
                       disabled={tgLinking}
                       onClick={() => void handleUnlinkGoogle()}
-                      className="ml-1 pl-1.5 border-l border-emerald-200 dark:border-emerald-800 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
+                      className="ml-1 pl-2 pr-1 py-1 -my-1 border-l border-emerald-200 dark:border-emerald-800 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
                       title="Відвʼязати Google"
                     >
-                      <Unlink className="w-3 h-3" />
+                      <Unlink className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -544,10 +544,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                       type="button"
                       disabled={tgLinking}
                       onClick={() => void handleUnlinkTelegram()}
-                      className="ml-1 pl-1.5 border-l border-sky-200 dark:border-sky-800 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
+                      className="ml-1 pl-2 pr-1 py-1 -my-1 border-l border-sky-200 dark:border-sky-800 text-slate-400 hover:text-rose-500 transition-colors cursor-pointer disabled:opacity-50"
                       title="Відвʼязати Telegram"
                     >
-                      <Unlink className="w-3 h-3" />
+                      <Unlink className="w-3.5 h-3.5" />
                     </button>
                   )}
                 </div>
@@ -946,7 +946,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <Clock className="w-4 h-4 text-brand-green dark:text-emerald-400 shrink-0" />
             <span className="truncate">Живий час</span>
           </div>
-          <div className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-none tabular-nums truncate">
+          <div className="text-base sm:text-xl font-black text-slate-900 dark:text-white leading-none tabular-nums truncate">
             {formatTimeSpentUk(liveTimeSpentSeconds ?? user.stats?.timeSpentSeconds)}
           </div>
         </div>

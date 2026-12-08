@@ -343,11 +343,11 @@ export const PaintAvatarModal: React.FC<PaintAvatarModalProps> = ({
         </div>
 
         {/* Canvas Background Controls */}
-        <div className="flex items-center justify-between gap-2 p-2 rounded-2xl bg-slate-100/90 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 mb-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-2xl bg-slate-100/90 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700/60 mb-3 text-xs">
           <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider pl-1">
             Фон полотна:
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {/* White bg button */}
             <button
               type="button"

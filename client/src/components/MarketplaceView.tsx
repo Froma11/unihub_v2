@@ -685,7 +685,7 @@ export const MarketplaceView: React.FC<MarketplaceViewProps> = ({
                           e.stopPropagation();
                           handleOpenTelegram(item.telegramUsername, item.title);
                         }}
-                        className="p-1.5 rounded-xl bg-sky-500/10 hover:bg-sky-500 text-sky-600 dark:text-sky-400 hover:text-white transition-all cursor-pointer"
+                        className="p-2 rounded-xl bg-sky-500/10 hover:bg-sky-500 text-sky-600 dark:text-sky-400 hover:text-white transition-all cursor-pointer"
                         title={`Написати @${item.telegramUsername.replace(/^@+/, '')} в Telegram`}
                       >
                         <Send className="w-3.5 h-3.5" />

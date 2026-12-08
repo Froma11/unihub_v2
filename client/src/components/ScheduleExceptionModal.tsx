@@ -279,7 +279,7 @@ export const ScheduleExceptionModal: React.FC<ScheduleExceptionModalProps> = ({
       zIndexClass="z-[130]"
       ariaLabel={mode === 'extra' ? 'Разова пара або заміна' : 'Разова зміна пари на дату'}
     >
-      <div data-sheet-header="true" className="flex items-center justify-between px-6 py-5 border-b border-slate-100 dark:border-slate-800">
+      <div data-sheet-header="true" className="flex items-center justify-between px-4 sm:px-6 py-4 sm:py-5 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-center gap-3 min-w-0">
           <div
             className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
@@ -322,7 +322,7 @@ export const ScheduleExceptionModal: React.FC<ScheduleExceptionModalProps> = ({
         </button>
       </div>
 
-      <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[78vh] overflow-y-auto">
+      <form onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-4 max-h-[78vh] overflow-y-auto">
         {mode === 'subject' && (
           <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-slate-100 dark:bg-slate-800">
             <button
@@ -559,14 +559,14 @@ export const ScheduleExceptionModal: React.FC<ScheduleExceptionModalProps> = ({
           </div>
         )}
 
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-2.5">
           <div>
             {activeExceptionForDate && onDelete && (
               <button
                 type="button"
                 disabled={saving}
                 onClick={() => void handleDeleteExisting()}
-                className="h-10 px-3.5 rounded-xl border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto h-10 px-3.5 rounded-xl border border-rose-200 dark:border-rose-900/50 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>{mode === 'extra' ? 'Видалити пару' : 'Відновити пару'}</span>
@@ -574,18 +574,18 @@ export const ScheduleExceptionModal: React.FC<ScheduleExceptionModalProps> = ({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center justify-end gap-2">
             <button
               type="button"
               onClick={onClose}
-              className="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
+              className="flex-1 sm:flex-none h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold"
             >
               Скасувати
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="h-10 px-5 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
+              className="flex-1 sm:flex-none h-10 px-5 rounded-xl bg-brand-green hover:bg-emerald-700 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-sm cursor-pointer disabled:opacity-60"
             >
               <Check className="w-4 h-4" />
               <span>{saving ? 'Збереження...' : 'Застосувати'}</span>

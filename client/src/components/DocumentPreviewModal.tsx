@@ -10,6 +10,8 @@ import {
   Loader2,
   Music,
   X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import { NoteAttachment } from '../types';
 import { useSwipeToDismiss } from '../hooks/useSwipeToDismiss';
@@ -160,6 +162,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const docxContainerRef = useRef<HTMLDivElement>(null);
+  const pdfContainerRef = useRef<HTMLDivElement>(null);
 
   useSwipeToDismiss({
     isOpen: Boolean(attachment),
@@ -174,6 +177,10 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
   const [sheets, setSheets] = useState<SheetView[]>([]);
   const [activeSheetIdx, setActiveSheetIdx] = useState(0);
   const [externalProvider, setExternalProvider] = useState<'office' | 'google'>('office');
+  const [externalLoading, setExternalLoading] = useState(false);
+  const [pdfPageCount, setPdfPageCount] = useState(0);
+  const [pdfRenderedPages, setPdfRenderedPages] = useState(0);
+  const [pdfZoom, setPdfZoom] = useState(1);
 
   // Lock body scroll & close on Escape
   useEffect(() => {
@@ -190,14 +197,129 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
     };
   }, [attachment, onClose]);
 
-  // Reset provider when switching attachment
+  // Reset provider & zoom when switching attachment
   useEffect(() => {
     setExternalProvider(ext === 'rtf' || ext === 'odt' || ext === 'ods' || ext === 'odp' ? 'google' : 'office');
+    setPdfZoom(1);
+    setPdfPageCount(0);
+    setPdfRenderedPages(0);
   }, [attachment, ext]);
+
+  // Track loading state for external Office/Google iframe viewer
+  useEffect(() => {
+    if (!attachment || kind !== 'office-external' || !canUseExternalViewer) {
+      setExternalLoading(false);
+      return;
+    }
+    setExternalLoading(true);
+    const fallbackTimer = window.setTimeout(() => setExternalLoading(false), 6000);
+    return () => window.clearTimeout(fallbackTimer);
+  }, [attachment, kind, canUseExternalViewer, externalProvider]);
+
+  // Render PDF natively onto high-DPI canvases via pdfjs-dist (fixes mobile white-screen iframe bug)
+  useEffect(() => {
+    if (!attachment || kind !== 'pdf') return;
+    let cancelled = false;
+    let destroyPdf: (() => void) | null = null;
+
+    setError(null);
+    setLoading(true);
+    setPdfPageCount(0);
+    setPdfRenderedPages(0);
+
+    (async () => {
+      try {
+        const res = await fetch(inlineUrl, { credentials: 'include' });
+        if (!res.ok) {
+          throw new Error(`Не вдалося завантажити PDF (${res.status})`);
+        }
+        const buffer = await res.arrayBuffer();
+        if (cancelled) return;
+
+        const [pdfjsLib, workerMod] = await Promise.all([
+          import('pdfjs-dist'),
+          import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
+        ]);
+        if (cancelled) return;
+
+        pdfjsLib.GlobalWorkerOptions.workerSrc = workerMod.default;
+        const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(buffer) });
+        const pdfDoc = await loadingTask.promise;
+        destroyPdf = () => {
+          void pdfDoc.destroy();
+        };
+        if (cancelled) {
+          destroyPdf();
+          return;
+        }
+
+        const container = pdfContainerRef.current;
+        if (!container) return;
+        container.innerHTML = '';
+
+        const totalPages = pdfDoc.numPages;
+        setPdfPageCount(totalPages);
+
+        const containerWidth = Math.max(container.clientWidth - 20, 260);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        for (let pageNum = 1; pageNum <= totalPages; pageNum++) {
+          if (cancelled) return;
+          const page = await pdfDoc.getPage(pageNum);
+          if (cancelled) return;
+
+          const baseViewport = page.getViewport({ scale: 1 });
+          const fitScale = Math.min(containerWidth / baseViewport.width, 2.2);
+          const cssScale = Math.max(fitScale * pdfZoom, 0.4);
+          const cssViewport = page.getViewport({ scale: cssScale });
+          const renderViewport = page.getViewport({ scale: cssScale * dpr });
+
+          const pageWrap = document.createElement('div');
+          pageWrap.className =
+            'mx-auto bg-white rounded-xl shadow-md border border-slate-200/80 dark:border-slate-700/80 overflow-hidden shrink-0';
+          pageWrap.style.width = `${Math.floor(cssViewport.width)}px`;
+
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.floor(renderViewport.width);
+          canvas.height = Math.floor(renderViewport.height);
+          canvas.style.width = `${Math.floor(cssViewport.width)}px`;
+          canvas.style.height = `${Math.floor(cssViewport.height)}px`;
+          canvas.style.display = 'block';
+
+          pageWrap.appendChild(canvas);
+          container.appendChild(pageWrap);
+
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            await page.render({ canvas, canvasContext: ctx, viewport: renderViewport }).promise;
+          }
+
+          if (pageNum === 1 && !cancelled) {
+            setLoading(false);
+          }
+          if (!cancelled) {
+            setPdfRenderedPages(pageNum);
+          }
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(err instanceof Error ? err.message : 'Не вдалося відобразити PDF у переглядачі');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      destroyPdf?.();
+    };
+  }, [attachment, inlineUrl, kind, pdfZoom]);
 
   // Load & render client-parsed documents (DOCX, XLSX, CSV, TXT)
   useEffect(() => {
     if (!attachment) return;
+    if (kind === 'pdf') return;
     setError(null);
     setTextContent(null);
     setSheets([]);
@@ -260,10 +382,11 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
           const { renderAsync } = await import('docx-preview');
           if (cancelled || !docxContainerRef.current) return;
           docxContainerRef.current.innerHTML = '';
+          const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
           await renderAsync(buffer, docxContainerRef.current, undefined, {
             inWrapper: true,
-            ignoreWidth: false,
-            ignoreHeight: false,
+            ignoreWidth: isMobile,
+            ignoreHeight: isMobile,
             breakPages: true,
             useBase64URL: true,
           });
@@ -316,35 +439,46 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
         {/* Top Bar */}
         <div
           data-sheet-header="true"
-          className="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 shrink-0 bg-slate-50/80 dark:bg-slate-900"
+          className="px-4 sm:px-6 py-3 sm:py-3.5 border-b border-slate-200/80 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3 shrink-0 bg-slate-50/80 dark:bg-slate-900"
         >
-          <div className="flex items-center gap-3 min-w-0 flex-1">
-            <div className="w-10 h-10 rounded-2xl bg-brand-green/10 text-brand-green dark:text-emerald-400 flex items-center justify-center shrink-0">
-              {kind === 'xlsx' || kind === 'csv' ? (
-                <FileSpreadsheet className="w-5 h-5" />
-              ) : kind === 'video' ? (
-                <Film className="w-5 h-5" />
-              ) : kind === 'audio' ? (
-                <Music className="w-5 h-5" />
-              ) : (
-                <FileText className="w-5 h-5" />
-              )}
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
-                  {attachment.name}
-                </h3>
-                {ext && (
-                  <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-[10px] font-extrabold uppercase text-slate-700 dark:text-slate-300 shrink-0">
-                    {ext}
-                  </span>
+          <div className="flex items-center justify-between gap-2.5 min-w-0 flex-1">
+            <div className="flex items-center gap-3 min-w-0 flex-1">
+              <div className="w-10 h-10 rounded-2xl bg-brand-green/10 text-brand-green dark:text-emerald-400 flex items-center justify-center shrink-0">
+                {kind === 'xlsx' || kind === 'csv' ? (
+                  <FileSpreadsheet className="w-5 h-5" />
+                ) : kind === 'video' ? (
+                  <Film className="w-5 h-5" />
+                ) : kind === 'audio' ? (
+                  <Music className="w-5 h-5" />
+                ) : (
+                  <FileText className="w-5 h-5" />
                 )}
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {formatSize(attachment.size)}
-              </p>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
+                    {attachment.name}
+                  </h3>
+                  {ext && (
+                    <span className="px-2 py-0.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-[10px] font-extrabold uppercase text-slate-700 dark:text-slate-300 shrink-0">
+                      {ext}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {formatSize(attachment.size)}
+                </p>
+              </div>
             </div>
+
+            <button
+              type="button"
+              onClick={onClose}
+              className="sm:hidden p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-500 transition-colors shrink-0"
+              title="Закрити (Esc)"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
 
           <div className="flex items-center gap-2 shrink-0 flex-wrap">
@@ -419,7 +553,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-500 transition-colors"
+              className="hidden sm:flex p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-500 transition-colors"
               title="Закрити (Esc)"
             >
               <X className="w-5 h-5" />
@@ -441,23 +575,70 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
           {error && (
             <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-3">
               <p className="text-sm font-bold text-rose-600 dark:text-rose-400">{error}</p>
-              <a
-                href={downloadHref}
-                download={attachment.name}
-                className="px-4 py-2.5 rounded-xl bg-brand-green text-white text-xs font-bold inline-flex items-center gap-1.5"
-              >
-                <Download className="w-4 h-4" />
-                <span>Завантажити файл</span>
-              </a>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <a
+                  href={inlineUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                  <span>Відкрити в браузері</span>
+                </a>
+                <a
+                  href={downloadHref}
+                  download={attachment.name}
+                  className="px-4 py-2.5 rounded-xl bg-brand-green text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>Завантажити файл</span>
+                </a>
+              </div>
             </div>
           )}
 
           {!error && kind === 'pdf' && (
-            <div className="flex-1 min-h-0 p-2 sm:p-3 flex flex-col">
-              <iframe
-                src={inlineUrl}
-                title={attachment.name}
-                className="w-full flex-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white"
+            <div className="flex-1 min-h-0 flex flex-col">
+              {pdfPageCount > 0 && (
+                <div className="px-3 sm:px-5 py-2 border-b border-slate-200/80 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 flex items-center justify-between gap-2 text-xs shrink-0">
+                  <span className="font-bold text-slate-600 dark:text-slate-300 tabular-nums">
+                    {pdfRenderedPages < pdfPageCount
+                      ? `Завантаження сторінок: ${pdfRenderedPages} / ${pdfPageCount}`
+                      : `Сторінок: ${pdfPageCount}`}
+                  </span>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setPdfZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)))}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand-green"
+                      title="Зменшити"
+                    >
+                      <ZoomOut className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPdfZoom(1)}
+                      className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-700 dark:text-slate-200 tabular-nums"
+                      title="Скинути масштаб"
+                    >
+                      {Math.round(pdfZoom * 100)}%
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPdfZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(1)))}
+                      className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-brand-green"
+                      title="Збільшити"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <div
+                ref={pdfContainerRef}
+                className="flex-1 min-h-0 overflow-auto p-2.5 sm:p-4 space-y-3 bg-slate-200/70 dark:bg-slate-950"
               />
             </div>
           )}
@@ -465,7 +646,7 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
           {!error && kind === 'docx' && (
             <div
               ref={docxContainerRef}
-              className="flex-1 min-h-0 overflow-auto p-3 sm:p-6 [&_.docx-wrapper]:!bg-transparent [&_.docx-wrapper]:!p-0 [&_section.docx]:!mx-auto [&_section.docx]:!shadow-xl [&_section.docx]:!rounded-lg"
+              className="flex-1 min-h-0 overflow-auto p-2.5 sm:p-6 [&_.docx-wrapper]:!bg-transparent [&_.docx-wrapper]:!p-0 [&_section.docx]:!mx-auto [&_section.docx]:!shadow-xl [&_section.docx]:!rounded-lg max-sm:[&_section.docx]:!w-full max-sm:[&_section.docx]:!min-w-0 max-sm:[&_section.docx]:!p-4 max-sm:[&_table]:!max-w-full max-sm:[&_img]:!max-w-full max-sm:[&_img]:!h-auto"
             />
           )}
 
@@ -562,15 +743,24 @@ export const DocumentPreviewModal: React.FC<DocumentPreviewModalProps> = ({ atta
 
           {!error && kind === 'office-external' && (
             canUseExternalViewer ? (
-              <div className="flex-1 min-h-0 p-2 sm:p-3 flex flex-col gap-2">
+              <div className="flex-1 min-h-0 p-2 sm:p-3 flex flex-col gap-2 relative">
+                {externalLoading && (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2.5 bg-white/85 dark:bg-slate-900/85 backdrop-blur-sm">
+                    <Loader2 className="w-8 h-8 animate-spin text-brand-green dark:text-emerald-400" />
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      Завантаження онлайн-перегляду...
+                    </span>
+                  </div>
+                )}
                 <iframe
                   key={externalIframeSrc}
                   src={externalIframeSrc}
                   title={attachment.name}
+                  onLoad={() => setExternalLoading(false)}
                   className="w-full flex-1 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white"
                 />
                 <p className="text-[11px] text-center text-slate-500 dark:text-slate-400">
-                  Якщо документ не завантажився у вбудованому перегляді, перемкніть Office / Google або натисніть «Завантажити».
+                  Якщо перегляд не відкрився на телефоні, перемкніть Office / Google або натисніть «Завантажити».
                 </p>
               </div>
             ) : (

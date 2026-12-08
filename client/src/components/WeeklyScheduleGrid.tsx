@@ -10,7 +10,11 @@ import {
   LayoutGrid,
   ChevronLeft,
   ChevronRight,
-  CalendarPlus
+  CalendarPlus,
+  Video,
+  MapPin,
+  User,
+  List
 } from 'lucide-react';
 import {
   SubjectItem,
@@ -30,9 +34,11 @@ import {
   calculateCurrentWeekType,
   formatDayMonth,
   formatLocalDate,
+  formatPairsCount,
   getDayOfWeekKey,
   getMappedDayUkrainianLabel,
   getMonday,
+  getVideoLinkInfo,
   getWeekTypeLabel,
   getWeekTypeShortLabel,
   resolveDateSchedule,
@@ -205,6 +211,7 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
     return currentDayKey === 'weekend' ? 'mon' : currentDayKey;
   });
   const [mobileViewMode, setMobileViewMode] = useState<'day' | 'grid'>('day');
+  const [mobileGridLayout, setMobileGridLayout] = useState<'agenda' | 'matrix'>('agenda');
 
   // Resolve schedule per day in viewed week (respecting single-date exceptions, week filter, subgroup, search)
   const resolvedByDay = React.useMemo(() => {
@@ -263,7 +270,7 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
     <div className="space-y-3 sm:space-y-4 md:space-y-6">
       {/* Header & Controls Bar */}
       <div className="bg-white dark:bg-surface-dark1/95 backdrop-blur-md p-3.5 sm:p-5 md:p-6 rounded-2xl sm:rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-card space-y-3">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="p-2 rounded-xl bg-brand-lightGreen dark:bg-emerald-950/40 text-brand-green dark:text-emerald-400 shrink-0">
               <Calendar className="w-5 h-5" />
@@ -278,7 +285,7 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Saturday Schedule Settings Button */}
             {onOpenSaturdayModal && (
               <button
@@ -416,13 +423,13 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
           </div>
 
           {isParityEnabled && (
-            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl sm:rounded-2xl text-xs font-semibold overflow-x-auto no-scrollbar">
+            <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl sm:rounded-2xl text-xs font-semibold w-full sm:w-auto">
               <button
                 onClick={() => {
                   haptics.selection();
                   setFilterWeek('current');
                 }}
-                className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap text-center ${
                   filterWeek === 'current'
                     ? 'bg-brand-green text-white shadow-sm font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -435,7 +442,7 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                   haptics.selection();
                   setFilterWeek('all');
                 }}
-                className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap text-center ${
                   filterWeek === 'all'
                     ? 'bg-brand-green text-white shadow-sm font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -448,7 +455,7 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                   haptics.selection();
                   setFilterWeek('num');
                 }}
-                className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap text-center ${
                   filterWeek === 'num'
                     ? 'bg-brand-green text-white shadow-sm font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -461,7 +468,7 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
                   haptics.selection();
                   setFilterWeek('denom');
                 }}
-                className={`px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap shrink-0 ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-lg sm:rounded-xl transition-all whitespace-nowrap text-center ${
                   filterWeek === 'denom'
                     ? 'bg-brand-green text-white shadow-sm font-bold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -763,14 +770,273 @@ export const WeeklyScheduleGrid: React.FC<WeeklyScheduleGridProps> = ({
         </div>
       )}
 
-      {/* Parallel Synchronized Schedule Grid (Expanded width for full teacher names & buttons) */}
-      <div className={`overflow-x-auto pb-6 ${mobileViewMode === 'day' ? 'hidden md:block' : 'block'}`}>
-        <div className={`${activeDays.length === 6 ? 'min-w-[1680px] grid-cols-[130px_repeat(6,minmax(250px,1fr))]' : 'min-w-[1400px] grid-cols-[130px_repeat(5,minmax(250px,1fr))]'} grid gap-4`}>
+      {/* Mobile Full-Week View (Clean vertical agenda by default + optional horizontal matrix toggle) */}
+      {mobileViewMode === 'grid' && (
+        <div className="md:hidden space-y-3">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-slate-800 dark:text-white truncate">
+                Весь тиждень
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                {viewedWeekRangeLabel}
+              </div>
+            </div>
+
+            <div className="inline-flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/70 dark:border-slate-700/70 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.selection();
+                  setMobileGridLayout('agenda');
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
+                  mobileGridLayout === 'agenda'
+                    ? 'bg-brand-green text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <List className="w-3.5 h-3.5" />
+                <span>Список</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  haptics.selection();
+                  setMobileGridLayout('matrix');
+                }}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold flex items-center gap-1 transition-all ${
+                  mobileGridLayout === 'matrix'
+                    ? 'bg-brand-green text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                <LayoutGrid className="w-3.5 h-3.5" />
+                <span>Таблиця</span>
+              </button>
+            </div>
+          </div>
+
+          {mobileGridLayout === 'agenda' && (
+            <div className="space-y-3">
+              {activeDays.map((day) => {
+                const info = dayMetaByDay[day.id];
+                const daySlots = getTimeSlotsForDay(info.targetDay, slots, dayTimeSlots);
+                const dayResolved = resolvedByDay[day.id] || [];
+                const activeClasses = dayResolved.filter(
+                  (it) => !it.isHoliday && it.exceptionStatus !== 'cancelled' && it.exceptionStatus !== 'moved_out'
+                );
+                const holidayItem = dayResolved.find((it) => it.isHoliday);
+
+                // Sort resolved classes chronologically by slot startMinutes
+                const slotById = new Map(daySlots.map((s) => [s.id, s]));
+                const orderedItems = [...dayResolved]
+                  .filter((it) => !it.isHoliday)
+                  .sort((a, b) => {
+                    const sa = slotById.get(a.slotId)?.startMinutes ?? a.slotId * 100;
+                    const sb = slotById.get(b.slotId)?.startMinutes ?? b.slotId * 100;
+                    return sa - sb;
+                  });
+
+                return (
+                  <div
+                    key={`mobile-agenda-${day.id}`}
+                    className={`rounded-2xl border overflow-hidden shadow-sm transition-colors ${
+                      info.isToday
+                        ? 'bg-white dark:bg-slate-900 border-brand-green/60 dark:border-emerald-500/40 ring-1 ring-brand-green/20'
+                        : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        haptics.selection();
+                        setSelectedMobileDay(day.id);
+                        setMobileViewMode('day');
+                      }}
+                      className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-2 text-left border-b ${
+                        info.isToday
+                          ? 'bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-200/70 dark:border-emerald-800/40'
+                          : 'bg-slate-50/80 dark:bg-slate-800/50 border-slate-100 dark:border-slate-800'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`text-sm font-black truncate ${
+                          info.isToday ? 'text-brand-green dark:text-emerald-300' : 'text-slate-900 dark:text-white'
+                        }`}>
+                          {day.name}
+                        </span>
+                        <span className="text-xs font-semibold text-slate-400 tabular-nums shrink-0">
+                          {info.shortDate}
+                        </span>
+                        {info.isToday && (
+                          <span className="px-2 py-0.5 rounded-full bg-brand-green text-white text-[10px] font-extrabold shrink-0">
+                            Сьогодні
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                          holidayItem
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : activeClasses.length > 0
+                            ? 'bg-slate-200/70 dark:bg-slate-700/80 text-slate-700 dark:text-slate-200'
+                            : 'text-slate-400'
+                        }`}>
+                          {holidayItem
+                            ? 'Вихідний'
+                            : activeClasses.length > 0
+                            ? formatPairsCount(activeClasses.length)
+                            : 'Немає пар'}
+                        </span>
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                      </div>
+                    </button>
+
+                    {holidayItem ? (
+                      <div className="px-3.5 py-3 text-xs font-bold text-amber-700 dark:text-amber-300 bg-amber-50/40 dark:bg-amber-950/20">
+                        {holidayItem.name || 'Вихідний / Святковий день'}
+                      </div>
+                    ) : orderedItems.length === 0 ? (
+                      <div className="px-3.5 py-3 text-xs text-slate-400 dark:text-slate-500 font-medium">
+                        Пар за розкладом немає
+                      </div>
+                    ) : (
+                      <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                        {orderedItems.map((item) => {
+                          const slot = slotById.get(item.slotId) || slots.find((s) => s.id === item.slotId);
+                          const video = getVideoLinkInfo(item);
+                          const videoLabel =
+                            video.type === 'zoom'
+                              ? 'Zoom'
+                              : video.type === 'meet'
+                              ? 'Meet'
+                              : video.type === 'teams'
+                              ? 'Teams'
+                              : '';
+                          const isCurrent = info.isToday && currentActivePairId === item.id;
+                          const isInactive =
+                            item.exceptionStatus === 'cancelled' || item.exceptionStatus === 'moved_out';
+
+                          return (
+                            <div
+                              key={`${day.id}-${item.id}`}
+                              onClick={() => {
+                                if (canEditSchedule && isEditMode) {
+                                  onEdit(item, info.dateStr);
+                                }
+                              }}
+                              className={`px-3.5 py-2.5 flex items-start gap-3 transition-colors ${
+                                isCurrent
+                                  ? 'bg-emerald-50/70 dark:bg-emerald-950/30'
+                                  : isInactive
+                                  ? 'opacity-55 bg-slate-50/50 dark:bg-slate-900/50'
+                                  : ''
+                              } ${canEditSchedule && isEditMode ? 'cursor-pointer active:bg-slate-100 dark:active:bg-slate-800/70' : ''}`}
+                            >
+                              {/* Time column */}
+                              <div className="w-[74px] shrink-0 pt-0.5">
+                                <div className={`text-[11px] font-extrabold ${
+                                  isCurrent ? 'text-brand-green dark:text-emerald-400' : 'text-slate-700 dark:text-slate-300'
+                                }`}>
+                                  {item.slotId} пара
+                                </div>
+                                {slot && (
+                                  <div className="text-[11px] font-mono text-slate-500 dark:text-slate-400 tabular-nums leading-tight mt-0.5">
+                                    {slot.start}–{slot.end}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Subject details */}
+                              <div className="flex-1 min-w-0 space-y-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className={`text-xs font-bold text-slate-900 dark:text-white leading-snug break-words ${
+                                    isInactive ? 'line-through' : ''
+                                  }`}>
+                                    {item.name}
+                                  </span>
+                                  {isParityEnabled && item.weekType !== 'all' && (
+                                    <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                      {getWeekTypeShortLabel(item.weekType, institutionType)}
+                                    </span>
+                                  )}
+                                  {item.exceptionStatus === 'cancelled' && (
+                                    <span className="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-600 dark:text-rose-400 text-[10px] font-bold">
+                                      Скасовано
+                                    </span>
+                                  )}
+                                  {item.exceptionStatus === 'moved_out' && (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-bold">
+                                      Перенесено
+                                    </span>
+                                  )}
+                                  {item.exceptionStatus === 'moved_in' && (
+                                    <span className="px-1.5 py-0.5 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 text-[10px] font-bold">
+                                      Перенос
+                                    </span>
+                                  )}
+                                  {item.exceptionStatus === 'extra' && (
+                                    <span className="px-1.5 py-0.5 rounded bg-purple-500/15 text-purple-700 dark:text-purple-300 text-[10px] font-bold">
+                                      Разова
+                                    </span>
+                                  )}
+                                </div>
+
+                                {(item.teacher || item.room) && (
+                                  <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                    {item.teacher && (
+                                      <span className="inline-flex items-center gap-1 min-w-0 truncate max-w-full">
+                                        <User className="w-3 h-3 shrink-0" />
+                                        <span className="truncate">{item.teacher}</span>
+                                      </span>
+                                    )}
+                                    {item.room && (
+                                      <span className="inline-flex items-center gap-1 shrink-0">
+                                        <MapPin className="w-3 h-3 shrink-0" />
+                                        <span>{item.room}</span>
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Video / Edit quick action */}
+                              {video.url && !isInactive && (
+                                <a
+                                  href={video.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="px-2.5 py-1.5 rounded-xl bg-brand-green/10 hover:bg-brand-green text-brand-green hover:text-white dark:text-emerald-400 text-[11px] font-bold inline-flex items-center gap-1 transition-colors shrink-0"
+                                  title={`Підключитися: ${videoLabel}`}
+                                >
+                                  <Video className="w-3.5 h-3.5" />
+                                  <span>{videoLabel}</span>
+                                </a>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Parallel Synchronized Schedule Grid (Desktop always, Mobile only when explicitly switched to 'Таблиця') */}
+      <div className={`overflow-x-auto pb-6 ${mobileViewMode === 'grid' && mobileGridLayout === 'matrix' ? 'block' : 'hidden md:block'}`}>
+        <div className={`${activeDays.length === 6 ? 'min-w-[1430px] md:min-w-[1680px] grid-cols-[78px_repeat(6,minmax(215px,1fr))] md:grid-cols-[130px_repeat(6,minmax(250px,1fr))]' : 'min-w-[1190px] md:min-w-[1400px] grid-cols-[78px_repeat(5,minmax(215px,1fr))] md:grid-cols-[130px_repeat(5,minmax(250px,1fr))]'} grid gap-3 md:gap-4`}>
           
           {/* Top-Left Corner Cell */}
           <div 
             onClick={() => onOpenBellsModal?.()}
-            className={`sticky left-0 z-20 p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 flex flex-col items-center justify-center text-center transition-all shadow-sm ${
+            className={`sticky left-0 z-20 p-2 md:p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 flex flex-col items-center justify-center text-center transition-all shadow-sm ${
               onOpenBellsModal ? 'cursor-pointer hover:border-teal-500/60 hover:bg-teal-50/20 group' : ''
             }`}
             title={onOpenBellsModal ? "Натисніть для зміни розкладу дзвінків" : undefined}
