@@ -65,7 +65,8 @@ export const AirAlertWidget: React.FC<AirAlertWidgetProps> = ({ alertState }) =>
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 min-h-[34px] sm:min-h-0 rounded-full text-xs font-bold transition-all shadow-sm border select-none active:scale-95 shrink-0 whitespace-nowrap ${
+        aria-expanded={isOpen}
+        className={`flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1.5 min-h-[34px] sm:min-h-0 rounded-full text-xs font-bold transition-all shadow-sm border select-none cursor-pointer active:scale-95 shrink-0 whitespace-nowrap ${
           isAlert
             ? 'bg-red-500/15 hover:bg-red-500/25 border-red-500/40 text-red-600 dark:text-red-400 ring-2 ring-red-500/20 animate-pulse-subtle'
             : 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/25 text-emerald-700 dark:text-emerald-400'
